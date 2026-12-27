@@ -257,6 +257,7 @@ code, .code { font: 14px/1.5 ui-monospace, "SF Mono", Menlo, monospace; overflow
 .sets a:hover h2 { transform: translateX(8px); }
 .sets p { color: var(--soft); margin-top: 6px; }
 .fan { display: flex; }
+.fan img, .how-set img, .paid-covers img, .stage-cover img { background: var(--pale); }
 .fan > * { flex: none; width: 116px !important; height: 116px !important; margin-left: -34px; box-shadow: -3px 0 14px #0d0d0d33; transition: margin .3s var(--ease); }
 .fan > :first-child { margin-left: 0; }
 .sets a:hover .fan > :not(:first-child) { margin-left: -22px; }
