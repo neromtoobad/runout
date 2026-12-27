@@ -1,14 +1,22 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
+import { RecentlyPaid } from "@/components/recently-paid.tsx";
 import { SongSearch } from "@/components/song-search.tsx";
 
 export const metadata: Metadata = { title: "Find a song" };
 
-export default function Find() {
+export default async function Find({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
+  const { q } = await searchParams;
   return (
-    <main className="page">
-      <h1>Find a song</h1>
-      <p className="lead">See what is waiting for it, and claim it if it's yours.</p>
-      <SongSearch />
+    <main>
+      <div className="page">
+        <h1>Find a song</h1>
+        <p className="lead">See what is waiting for it, and claim it if it's yours.</p>
+        <SongSearch initial={typeof q === "string" ? q : ""} />
+      </div>
+      <Suspense>
+        <RecentlyPaid />
+      </Suspense>
     </main>
   );
 }
