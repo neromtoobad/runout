@@ -1,15 +1,19 @@
 /** Everything that talks to Stellar. Runs in the browser and in Node scripts. */
 import {
   Account,
+  Address,
   Asset,
   BASE_FEE,
   Horizon,
   Keypair,
   Networks,
   Operation,
+  StrKey,
   Transaction,
   TransactionBuilder,
+  hash,
   rpc,
+  xdr,
 } from "@stellar/stellar-sdk";
 import deployment from "../deployments/testnet.json" with { type: "json" };
 import { Client, Errors } from "./registry-client.ts";
@@ -48,6 +52,22 @@ export function registry(signer?: Signer): Client {
       ? async (xdr) => ({ signedTxXdr: await signer.sign(xdr), signerAddress: signer.address })
       : undefined,
   });
+}
+
+/** The same address the contract's `song_address` returns, worked out without asking the network. */
+export function songAddress(isrc: string): string {
+  const preimage = xdr.HashIdPreimage.envelopeTypeContractId(
+    new xdr.HashIdPreimageContractId({
+      networkId: hash(Buffer.from(PASSPHRASE)),
+      contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(
+        new xdr.ContractIdPreimageFromAddress({
+          address: new Address(deployment.registry).toScAddress(),
+          salt: hash(Buffer.from(`isrc:${isrc}`)),
+        }),
+      ),
+    }),
+  );
+  return StrKey.encodeContract(hash(Buffer.from(preimage.toXDR())));
 }
 
 export type SongPayment = { isrc: string; amount: bigint };
