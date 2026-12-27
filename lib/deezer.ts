@@ -15,7 +15,7 @@ type DeezerTrack = {
 
 const API = "https://api.deezer.com";
 /** Below this score we still suggest the song but ask the DJ to check it. */
-const SURE = 0.8;
+export const SURE = 0.8;
 const POSSIBLE = 0.4;
 
 async function get<T>(path: string): Promise<T | null> {
@@ -92,6 +92,7 @@ export function similarity(line: SetLine, raw: { title: string; artist: { name: 
 
 /** "Bicep, Clara La San" against a catalogue entry that lists only "Bicep". */
 function artistInside(line: SetLine, raw: { artist: { name: string } }): number {
-  const [listed, wanted] = [words(raw.artist.name), words(line.artist)];
-  return listed.size > 0 && [...listed].every((word) => wanted.has(word)) ? 0.9 : 0;
+  // Whole names only: "Prince Paul" is not "Prince".
+  const names = line.artist.split(/\s*[,&]\s*|\s+(?:feat|ft|featuring|vs|x|and)\.?\s+/i);
+  return names.some((name) => overlap(name, raw.artist.name) === 1) ? 0.9 : 0;
 }
