@@ -46,4 +46,5 @@ cat > "$OUT" <<JSON
   "refundSecs": $REFUND_SECS
 }
 JSON
+./renew.sh
 echo "Registry: $REGISTRY"
