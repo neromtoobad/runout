@@ -17,7 +17,7 @@ import {
   withdraw,
 } from "@/lib/chain.ts";
 import { isDemo } from "@/lib/demo.ts";
-import { money, shortAddress } from "@/lib/format.ts";
+import { day, money, shortAddress } from "@/lib/format.ts";
 import type { SongView } from "@/lib/view.ts";
 import { useWallet } from "./wallet.tsx";
 
@@ -32,19 +32,19 @@ export function SongActions({ song }: { song: SongView }) {
   const [refreshing, startRefresh] = useTransition();
   const [problem, setProblem] = useState("");
   const [done, setDone] = useState<Done | null>(null);
-  const [mine, setMine] = useState(0);
+  const [mine, setMine] = useState<{ amount: number; refundAt: number } | null>(null);
   const now = useNow(song.loadedAt);
 
   const busy = working || (refreshing ? "Updating this page…" : "");
   const address = signer?.address;
   const loadMine = useCallback(async () => {
-    if (!address) return setMine(0);
+    if (!address) return setMine(null);
     const payment = (await registry().payment({ isrc: song.isrc, payer: address })).result;
-    setMine(payment ? fromUnits(payment.amount) : 0);
+    setMine(payment ? { amount: fromUnits(payment.amount), refundAt: Number(payment.last_paid) + deployment.refundSecs } : null);
   }, [address, song.isrc]);
 
   useEffect(() => {
-    loadMine().catch(() => setMine(0));
+    loadMine().catch(() => setMine(null));
   }, [loadMine]);
 
   const run: Run = async (label, work) => {
@@ -64,16 +64,17 @@ export function SongActions({ song }: { song: SongView }) {
 
   const secondsLeft = song.claim ? song.claim.readyAt - now : 0;
   const isOwner = Boolean(address && address === song.owner);
+  const canTakeBack = Boolean(mine) && !song.owner && ((song.claim && secondsLeft > 0) || now >= mine!.refundAt);
 
   return (
     <div className="song-actions">
-      {song.owner ? (
+      {song.owner && !song.claim && (
         <section className="panel">
           <h2>{isOwner ? "This song is yours" : "The artist has claimed this song"}</h2>
           <p>
             It belongs to{" "}
             <a href={explorer.account(song.owner)} target="_blank" rel="noreferrer">{shortAddress(song.owner)}</a>. New
-            payments wait here for them to collect.
+            payments wait here for them to collect, and cannot be taken back.
           </p>
           {isOwner && signer && song.waiting > 0 && (
             <button
@@ -88,13 +89,17 @@ export function SongActions({ song }: { song: SongView }) {
             </button>
           )}
         </section>
-      ) : song.claim ? (
+      )}
+
+      {song.claim && (
         <section className="panel">
           <h2>{secondsLeft > 0 ? "Someone is claiming this song" : "This claim is ready to pay out"}</h2>
           <p>
             {shortAddress(song.claim.payee)} proved they control{" "}
             <a href={song.claim.proof} target="_blank" rel="noreferrer">{hostOf(song.claim.proof)}</a>.{" "}
-            {secondsLeft > 0
+            {song.owner
+              ? "Until now it belonged to someone else, who cannot collect while this claim is open."
+              : secondsLeft > 0
               ? "Anyone who paid this song can take their money back until the timer ends."
               : "The money can only go to that address."}
           </p>
@@ -113,14 +118,14 @@ export function SongActions({ song }: { song: SongView }) {
             </button>
           )}
         </section>
-      ) : (
-        <ClaimPanel song={song} busy={busy} run={run} />
       )}
 
-      {mine > 0 && !song.owner && (
+      {!(isOwner && !song.claim) && song.claim?.payee !== address && <ClaimPanel song={song} busy={busy} run={run} />}
+
+      {mine && mine.amount > 0 && !song.owner && (
         <section className="panel quiet">
-          <h2>You paid {money(mine)} USDC</h2>
-          {song.claim && secondsLeft > 0 ? (
+          <h2>You paid {money(mine.amount)} USDC</h2>
+          {canTakeBack ? (
             <button
               className="button outline"
               disabled={Boolean(busy)}
@@ -132,7 +137,7 @@ export function SongActions({ song }: { song: SongView }) {
               Take it back
             </button>
           ) : (
-            <p>If nobody claims it within {Math.round(deployment.refundSecs / 86_400)} days, you can take it back.</p>
+            <p>If nobody has claimed it by {day(mine.refundAt)}, you can take it back here.</p>
           )}
         </section>
       )}
@@ -184,14 +189,18 @@ function ClaimPanel({ song, busy, run }: { song: SongView; busy: string; run: Ru
       });
       await ensureUsdc(signer, 0); // the payout fails if the wallet cannot hold USDC
       const { hash } = await claimSong(signer, song.isrc, check);
-      return { text: "Your claim is open. Come back when the timer ends to collect the money.", hash };
+      return { text: "Your page has been checked. If a timer is running, come back when it ends to collect the money.", hash };
     });
 
   if (!open) {
     return (
       <section className="panel">
-        <h2>Is this your song?</h2>
-        <p>Show us a page you control and the money is yours.</p>
+        <h2>{song.claim || song.owner ? "Is this really your song?" : "Is this your song?"}</h2>
+        <p>
+          {song.claim || song.owner
+            ? "Show us your address on your own page. The newest check replaces the wrong claim."
+            : "Show us a page you control and the money is yours."}
+        </p>
         <button className="button dark" onClick={begin}>Claim this song</button>
       </section>
     );
