@@ -18,7 +18,8 @@ Aslice proved the demand. It moved [over $422,000 from 935 DJs to more than 27,0
 
 1. Open [runout.nerom.site](https://runout.nerom.site) and press **Try a sample set**. Ten real songs are matched.
 2. Press **Connect wallet to pay**, choose **Use a test wallet**, then **Pay 20 USDC**. The page makes a wallet, gets free test money and pays all ten songs with one signature. It takes about 20 seconds.
-3. Open [For artists](https://runout.nerom.site/artists) and press **Pay a demo song**, then claim it as the made-up demo artist. The payout unlocks after three minutes.
+3. Open [Try to steal](https://runout.nerom.site/steal) and press **Start**, then **Try all five**. Each theft is really sent to Stellar and refused there, with a link to the failed transaction. No wallet needed. It takes about a minute and a half.
+4. Open [For artists](https://runout.nerom.site/artists) and press **Pay a demo song**, then claim it as the made-up demo artist. The payout unlocks after three minutes.
 
 ## Run it
 
@@ -38,7 +39,7 @@ Open http://localhost:3000. No settings are needed. Your copy uses the same test
 
 | Command | What it does |
 |---|---|
-| `npm run check:live` | Pays, claims and takes back money on the live contract and prints PASS or FAIL for each claim below. About a minute. |
+| `npm run check:live` | Pays, claims, takes back money and tries to steal on the live contract, and prints PASS or FAIL for each claim below. About two minutes. |
 | `npm run check:live -- --full` | Also waits for a claim to pay out. About 5 minutes. |
 | `npm test` | Tests for the file importer, song matching, page checker, payment split and error messages |
 | `npm run test:contracts` | 20 contract tests. Needs Rust and [stellar-cli](https://developers.stellar.org/docs/tools/cli) 30 or newer. |
@@ -54,6 +55,8 @@ Open http://localhost:3000. No settings are needed. Your copy uses the same test
 4. **Claim.** The artist puts their Stellar address on their own website, or in their Bandcamp or SoundCloud bio. [`lib/artist-pages.ts`](lib/artist-pages.ts) finds those pages through MusicBrainz, for the main credited artist only, [`lib/page-check.ts`](lib/page-check.ts) reads them, and the server signs what it saw.
 5. **Wait, then collect.** The contract checks the signature and starts a waiting period. After it, `finish_claim` creates the [vault contract](contracts/vault/src/lib.rs) at the song's address and pays the artist. If the wrong person got there first, a newer check of the artist's page starts a new claim that takes the song over.
 
+The artist has to hear about it first. Every paid set, song and artist has a share card ([`lib/card.tsx`](lib/card.tsx)) that shows when its link is posted. An artist's page adds up everything waiting for them: [`songsBy`](lib/deezer.ts) lists the songs on their releases, we work out each address without asking the network, and [`findPaidSongs`](lib/chain.ts) reads up to 200 at a time. Here is [Bicep's](https://runout.nerom.site/artist/369056).
+
 ## What you can check
 
 Everything here is on testnet. `npm run check:live` tests the rows marked with ✓.
@@ -66,6 +69,10 @@ Everything here is on testnet. `npm run check:live` tests the rows marked with �
 | A page without the address, or not listed for the artist, is refused ✓ | [`check-page`](app/api/check-page/route.ts) | Tested against Bicep's real Bandcamp page |
 | A DJ can take their payment back during the waiting period ✓ | [`take_back`](contracts/registry/src/lib.rs#L301) | [Transaction](https://stellar.expert/explorer/testnet/tx/60cb4b1cc16a80197c5860f72b752af944330b35708966ea2728e2523c5f4c9b) |
 | A newer page check replaces a wrong claim, and an old check cannot be reused ✓ | [`claim`](contracts/registry/src/lib.rs#L164) | [Test](contracts/registry/src/test.rs) `an_old_check_cannot_undo_a_newer_one` |
+| A made-up approval is refused ✓ | [`forgeApproval`](lib/steal.ts) | [Failed transaction](https://stellar.expert/explorer/testnet/tx/884f9626c615615ba9412b7c2e8661552747e9d97b11d4b6b54620f6704f4a20) |
+| The artist's approval is no use to anyone else ✓ | [`copyApproval`](lib/steal.ts) | [Failed transaction](https://stellar.expert/explorer/testnet/tx/0b617be767ca3a2eb48d4f17d08b1927aac18ab39ba0fbf08ca1adcaabb77885) |
+| An approval for one song does not work on another ✓ | [`swapSong`](lib/steal.ts) | [Failed transaction](https://stellar.expert/explorer/testnet/tx/5b90a20cb3accf9cda8138c1c926f65822c992458a084f25bbdec6b8f6b4f719) |
+| Nobody can collect before the wait is over ✓ | [`skipWait`](lib/steal.ts) | [Failed transaction](https://stellar.expert/explorer/testnet/tx/f93300635f4d1282e8ae5e7a202ac614a1149cb8b73e80f30b1c345641cb6d03) |
 | A finished claim creates the contract and pays the artist ✓ (`--full`) | [`finish_claim`](contracts/registry/src/lib.rs#L257) | [Transaction](https://stellar.expert/explorer/testnet/tx/d5a2e3eba48e4130073a71a011971382ea77829c7343188623365104cfbf74a0) |
 | Later payments are the artist's to collect ✓ (`--full`) | [`withdraw`](contracts/registry/src/lib.rs#L282) | [Transaction](https://stellar.expert/explorer/testnet/tx/21a5b9e82b5507fc0bb948daf0335bc3803072237b046639a96a32d033476c90) |
 | A wrong payout can be corrected: a new claim pauses collecting and can take the song over ✓ (`--full` tests the pause) | [`withdraw`](contracts/registry/src/lib.rs#L282) | [Demo song taken over after a payout](https://stellar.expert/explorer/testnet/tx/4241da37d8e7bbe5af1fe654e7563f9dd6ed6618c2f1f14ae1d38765ff5c9500) |
@@ -94,6 +101,7 @@ Built with Protocol 30, Soroban SDK 30, Stellar SDK 17 and the Varial wallet SDK
 - **File import is tested on samples** written to match each program's format, not on exports from a working DJ's laptop.
 - **Not every song can be claimed yet.** MusicBrainz has to list the song's exact ISRC and a page for its main artist. That was true for 7 of the 10 songs in our sample set on December 27. The other artists would have to add theirs. We do not search by name, because someone with the same name could be paid.
 - **One artist per song.** The main credited artist gets everything. There are no splits with guests, collaborators or labels, and an ISRC does not prove who owns a recording. The same recording can also have more than one ISRC.
+- **Artists are not told automatically.** Someone has to send them the link. An artist's page covers their 40 newest releases on Deezer, so an older song may be missing from the total. It is still on its own page.
 - **Warnings about claims are not sent.** A DJ has to visit the song page to see that a claim is open.
 - **Song details come from Deezer's public API,** which is for non-commercial use. A real launch needs a licensed catalogue. Only [`lib/deezer.ts`](lib/deezer.ts) would change.
 - **Varial wallet support is built but has not been tested with the extension.** Everything above was done with the test wallet.
@@ -102,4 +110,4 @@ Built with Protocol 30, Soroban SDK 30, Stellar SDK 17 and the Varial wallet SDK
 
 All code was written during the event, starting December 27, 2026, with Claude Code. Nothing was carried over from earlier projects. `lib/registry-client.ts` is generated by `stellar contract bindings typescript`.
 
-MIT licensed. Song details and covers come from [Deezer](https://www.deezer.com), and artist links from [MusicBrainz](https://musicbrainz.org).
+MIT licensed, except the Archivo font files in [`assets`](assets/LICENSE.txt), which use the SIL Open Font License. Song details and covers come from [Deezer](https://www.deezer.com), and artist links from [MusicBrainz](https://musicbrainz.org).
