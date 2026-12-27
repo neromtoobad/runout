@@ -61,6 +61,8 @@ The artist has to hear about it first. Every paid set, song and artist has a sha
 
 Everything here is on testnet. `npm run check:live` tests the rows marked with ✓.
 
+Transaction links open Stellar Expert. If it says a transaction was not found, look the same hash up on Stellar's own server: `https://horizon-testnet.stellar.org/transactions/<hash>`. A refused theft shows `"successful": false` there, like [this one](https://horizon-testnet.stellar.org/transactions/884f9626c615615ba9412b7c2e8661552747e9d97b11d4b6b54620f6704f4a20).
+
 | Claim | Code | Evidence |
 |---|---|---|
 | One signature pays a whole set ✓ | [`pay_set`](contracts/registry/src/lib.rs#L86) | [10 real songs, 20 USDC, 1.09 XLM fee](https://stellar.expert/explorer/testnet/tx/df1e10d3ff68a4cd8d425c1637ea63bfdbf2b3c3fa3ec84c9cab3cb5b6053867) |
