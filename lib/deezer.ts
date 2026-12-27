@@ -2,24 +2,33 @@
 import { normalizeIsrc } from "./isrc.ts";
 import type { SetLine } from "./parse-set.ts";
 
-export type Track = { isrc: string; title: string; artist: string; cover: string | null };
+export type Track = { isrc: string; title: string; artist: string; artistId: number | null; cover: string | null };
+export type Artist = { id: number; name: string; picture: string | null };
 export type Match = { line: SetLine; track: Track | null; sure: boolean; others: Track[] };
 
 type DeezerTrack = {
   id: number;
   title: string;
   isrc?: string;
-  artist: { name: string };
+  artist: { id: number; name: string };
   album?: { cover_big?: string };
 };
+type DeezerArtist = { id: number; name: string; picture_big?: string };
+type DeezerAlbum = { id: number; release_date?: string; cover_big?: string };
 
 const API = "https://api.deezer.com";
 /** Below this score we still suggest the song but ask the DJ to check it. */
 export const SURE = 0.8;
 const POSSIBLE = 0.4;
 
-async function get<T>(path: string): Promise<T | null> {
-  const response = await fetch(API + path, {
+/** Deezer's code for more than 50 requests in 5 seconds. */
+const TOO_MANY = 4;
+const ATTEMPTS = 4;
+
+async function get<T>(path: string, attempt = 1): Promise<T | null> {
+  // Deezer says "too busy" with a 200, which the cache keeps, so each retry needs its own address.
+  const retry = attempt > 1 ? `${path.includes("?") ? "&" : "?"}attempt=${attempt}` : "";
+  const response = await fetch(API + path + retry, {
     signal: AbortSignal.timeout(8000),
     next: { revalidate: 3600 }, // brief on purpose: Deezer does not allow keeping a copy of its catalogue
   } as RequestInit);
@@ -27,13 +36,17 @@ async function get<T>(path: string): Promise<T | null> {
   const body = (await response.json()) as T & { error?: { code: number; message?: string } };
   if (!body.error) return body;
   if (body.error.code === 800) return null; // no such song
+  if (body.error.code === TOO_MANY && attempt < ATTEMPTS) {
+    await new Promise((resolve) => setTimeout(resolve, 1700));
+    return get(path, attempt + 1);
+  }
   throw new Error(body.error.message || "The song catalogue is busy.");
 }
 
 function toTrack(raw: DeezerTrack): Track | null {
   const isrc = normalizeIsrc(raw.isrc ?? "");
   if (!isrc) return null;
-  return { isrc, title: raw.title, artist: raw.artist.name, cover: raw.album?.cover_big ?? null };
+  return { isrc, title: raw.title, artist: raw.artist.name, artistId: raw.artist.id, cover: raw.album?.cover_big ?? null };
 }
 
 export async function trackByIsrc(isrc: string): Promise<Track | null> {
@@ -60,6 +73,47 @@ export async function matchLine(line: SetLine): Promise<Match> {
   );
   const unique = [...new Map(tracks.filter((t) => t !== null).map((t) => [t.isrc, t])).values()];
   return { line, track: unique[0] ?? null, sure: (ranked[0]?.score ?? 0) >= SURE, others: unique.slice(1) };
+}
+
+const toArtist = ({ id, name, picture_big }: DeezerArtist): Artist => ({ id, name, picture: picture_big ?? null });
+
+export async function artistById(id: number): Promise<Artist | null> {
+  const raw = await get<DeezerArtist>(`/artist/${id}`);
+  return raw && toArtist(raw);
+}
+
+export async function searchArtists(name: string): Promise<Artist[]> {
+  const found = await get<{ data: DeezerArtist[] }>(`/search/artist?limit=5&q=${encodeURIComponent(name)}`);
+  return (found?.data ?? []).filter((artist) => overlap(name, artist.name) >= SURE).slice(0, 3).map(toArtist);
+}
+
+/** Newest releases we read for one artist. Each is one request, and Deezer allows 50 every 5 seconds. */
+export const MAX_RELEASES = 40;
+const AT_ONCE = 8;
+
+/**
+ * Every song on an artist's newest releases, once each. Songs where they are
+ * only a guest are left out, because only the main artist can claim one.
+ */
+export async function songsBy(artistId: number): Promise<{ tracks: Track[]; releases: number; total: number }> {
+  const albums = (await get<{ data: DeezerAlbum[] }>(`/artist/${artistId}/albums?limit=100`))?.data ?? [];
+  const today = new Date().toISOString().slice(0, 10);
+  const out = albums.filter(({ release_date }) => !release_date || release_date <= today);
+  const newest = out
+    .sort((a, b) => (b.release_date ?? "").localeCompare(a.release_date ?? ""))
+    .slice(0, MAX_RELEASES);
+  const songs = new Map<string, Track>();
+  for (let start = 0; start < newest.length; start += AT_ONCE) {
+    const group = newest.slice(start, start + AT_ONCE);
+    const lists = await Promise.all(group.map(({ id }) => get<{ data: DeezerTrack[] }>(`/album/${id}/tracks?limit=100`)));
+    lists.forEach((list, index) => {
+      for (const raw of list?.data ?? []) {
+        const track = raw.artist.id === artistId ? toTrack({ ...raw, album: group[index] }) : null;
+        if (track) songs.set(track.isrc, track); // an older release wins, so songs keep their first cover
+      }
+    });
+  }
+  return { tracks: [...songs.values()], releases: newest.length, total: out.length };
 }
 
 /** "Original Mix" and "feat." are noise to a search engine. Remix names are not. */

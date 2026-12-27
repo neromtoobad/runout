@@ -1,6 +1,7 @@
 /** Reads a song or set from the chain and adds its name and cover. */
-import { registry, fromUnits, usdcAt } from "./chain.ts";
-import type { Track } from "./deezer.ts";
+import { cache } from "react";
+import { findPaidSongs, fromUnits, registry, usdcAt } from "./chain.ts";
+import { type Artist, type Track, artistById, songsBy } from "./deezer.ts";
 import { isDemo } from "./demo.ts";
 import { findSong } from "./songs.ts";
 
@@ -26,6 +27,14 @@ export type SetView = {
   songs: { isrc: string; amount: number; track: Track | null }[];
 };
 
+export type ArtistView = Artist & {
+  waiting: number;
+  /** Paid songs, the fullest first. */
+  paid: { track: Track; waiting: number; owner: string | null }[];
+  unpaid: Track[];
+  releases: { read: number; total: number };
+};
+
 /** A missing name should never hide someone's money, so lookups fail quietly. */
 const nameOf = (isrc: string) => findSong(isrc).catch(() => null);
 
@@ -49,10 +58,36 @@ export async function loadSong(isrc: string): Promise<SongView> {
   };
 }
 
+/** Everything paid to one artist. Kept for the request, because a page and its title both ask. */
+export const findArtist = cache(async (id: string) => (/^[1-9]\d{0,11}$/.test(id) ? loadArtist(Number(id)) : null));
+
+/** Song addresses are worked out here, so the network is only asked for balances. */
+async function loadArtist(id: number): Promise<ArtistView | null> {
+  const [artist, { tracks, releases, total }] = await Promise.all([artistById(id), songsBy(id)]);
+  if (!artist) return null;
+  const byCode = new Map(tracks.map((track) => [track.isrc, track]));
+  const paid = (await findPaidSongs([...byCode.keys()]))
+    .map(({ isrc, waiting, owner }) => ({ track: byCode.get(isrc)!, waiting: fromUnits(waiting), owner }))
+    .sort((a, b) => b.waiting - a.waiting);
+  const paidCodes = new Set(paid.map(({ track }) => track.isrc));
+  return {
+    ...artist,
+    waiting: paid.reduce((sum, song) => sum + song.waiting, 0),
+    paid,
+    unpaid: tracks.filter((track) => !paidCodes.has(track.isrc)),
+    releases: { read: releases, total },
+  };
+}
+
 /** Reads a set. Names are looked up only for the first `named` songs, to go easy on Deezer. */
 export async function loadSet(id: number, named = Infinity): Promise<SetView | null> {
   const set = await readSet(id);
   return set && addNames(set, named);
+}
+
+/** The same, from a page address that may not hold a real set number. */
+export async function findSet(id: string, named?: number): Promise<SetView | null> {
+  return /^[1-9]\d{0,8}$/.test(id) ? loadSet(Number(id), named) : null;
 }
 
 async function readSet(id: number): Promise<SetView | null> {

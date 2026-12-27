@@ -14,7 +14,7 @@ export function newDemoIsrc(): string {
 }
 
 export function demoTrack(isrc: string): Track {
-  return { isrc, title: `Demo song ${isrc.slice(-5)}`, artist: "Demo Artist", cover: null };
+  return { isrc, title: `Demo song ${isrc.slice(-5)}`, artist: "Demo Artist", artistId: null, cover: null };
 }
 
 /** The demo artist's page puts whichever address you give it in its head. */

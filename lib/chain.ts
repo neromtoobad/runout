@@ -12,7 +12,9 @@ import {
   Transaction,
   TransactionBuilder,
   hash,
+  nativeToScVal,
   rpc,
+  scValToNative,
   xdr,
 } from "@stellar/stellar-sdk";
 import deployment from "../deployments/testnet.json" with { type: "json" };
@@ -223,6 +225,49 @@ export async function usdcAt(address: string): Promise<bigint> {
   const server = new rpc.Server(RPC_URL);
   const { balanceEntry } = await server.getAssetBalance(address, USDC, PASSPHRASE);
   return BigInt(balanceEntry?.amount ?? 0);
+}
+
+/** The most ledger entries Stellar returns for one request. */
+const MAX_KEYS = 200;
+
+/** Reads many entries of one contract. The answer has a null wherever nothing is stored. */
+async function readEntries<T>(contract: string, keys: xdr.ScVal[]): Promise<(T | null)[]> {
+  const server = new rpc.Server(RPC_URL);
+  const ledgerKeys = keys.map((key) =>
+    xdr.LedgerKey.contractData(
+      new xdr.LedgerKeyContractData({
+        contract: new Address(contract).toScAddress(),
+        key,
+        durability: xdr.ContractDataDurability.persistent,
+      }),
+    ),
+  );
+  const groups = Array.from({ length: Math.ceil(ledgerKeys.length / MAX_KEYS) }, (_, i) =>
+    ledgerKeys.slice(i * MAX_KEYS, (i + 1) * MAX_KEYS),
+  );
+  const answers = await Promise.all(groups.map((group) => server.getLedgerEntries(...group)));
+  const found = new Map(answers.flatMap(({ entries }) => entries).map((entry) => [entry.key.toXDR("base64"), entry.val]));
+  return ledgerKeys.map((key) => {
+    const value = found.get(key.toXDR("base64"));
+    return value?.type === "contractData" ? (scValToNative(value.contractData.val) as T) : null;
+  });
+}
+
+export type PaidSong = { isrc: string; waiting: bigint; owner: string | null };
+
+/** Which of these songs were ever paid, and what each holds now. Two reads, however many songs. */
+export async function findPaidSongs(isrcs: string[]): Promise<PaidSong[]> {
+  const entry = (name: string, value: xdr.ScVal) => xdr.ScVal.scvVec([xdr.ScVal.scvSymbol(name), value]);
+  const songs = await readEntries<{ owner?: string; sets: number[] }>(
+    deployment.registry,
+    isrcs.map((isrc) => entry("Song", nativeToScVal(isrc))),
+  );
+  const paid = isrcs.flatMap((isrc, i) => (songs[i]?.sets.length ? [{ isrc, owner: songs[i].owner ?? null }] : []));
+  const held = await readEntries<{ amount: bigint }>(
+    deployment.token,
+    paid.map(({ isrc }) => entry("Balance", new Address(songAddress(isrc)).toScVal())),
+  );
+  return paid.map((song, i) => ({ ...song, waiting: held[i]?.amount ?? 0n }));
 }
 
 // ---- amounts and links ----
