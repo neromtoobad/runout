@@ -111,12 +111,20 @@ const MESSAGES: Record<string, string> = {
   NotOwned: "Nobody owns this song yet.",
   NothingThere: "There is nothing to pay out.",
   TooEarly: "You can take money back while a claim is waiting, or after the refund date.",
+  OldProof: "A newer page check was already used for this song. Check the page again.",
+  Disputed: "Someone else has claimed this song. Check your page again to stop their claim.",
 };
 
-/** Turns the network's "Error(Contract, #7)" into a sentence. */
+/** The USDC token's own error numbers. The registry's start at 101. */
+const TOKEN_MESSAGES: Record<number, string> = {
+  10: "There is not enough USDC in this wallet.",
+  13: "The wallet being paid is not set up to hold USDC yet.",
+};
+
+/** Turns the network's "Error(Contract, #107)" into a sentence. */
 export function explain(failure: string): string {
-  const code = Number(failure.match(/Error\(Contract, #(\d+)\)/)?.[1]) as keyof typeof Errors;
-  return MESSAGES[Errors[code]?.message] ?? "Stellar refused this. Nothing was sent.";
+  const code = Number(failure.match(/Error\(Contract, #(\d+)\)/)?.[1]);
+  return MESSAGES[Errors[code as keyof typeof Errors]?.message] ?? TOKEN_MESSAGES[code] ?? "Stellar refused this. Nothing was sent.";
 }
 
 // ---- accounts ----
@@ -204,6 +212,12 @@ const UNIT = 10_000_000n;
 /** 12.5 → 125000000n. USDC has 7 decimals on Stellar. */
 export function toUnits(amount: number): bigint {
   return BigInt(Math.round(amount * Number(UNIT)));
+}
+
+/** Shares that add up to exactly `total`. The first songs get any leftover unit. */
+export function splitEvenly(total: bigint, parts: number): bigint[] {
+  const count = BigInt(parts);
+  return Array.from({ length: parts }, (_, i) => total / count + (BigInt(i) < total % count ? 1n : 0n));
 }
 
 export function fromUnits(units: bigint): number {

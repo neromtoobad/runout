@@ -72,23 +72,24 @@ pub enum Key {
     Payment(String, Address),
 }
 
+/// Numbered from 101 because the USDC token uses 1 to 13 for its own errors.
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
 #[repr(u32)]
 pub enum Error {
-    BadIsrc = 1,
-    BadLineCount = 2,
-    BadAmount = 3,
-    TextTooLong = 4,
-    ProofExpired = 5,
-    AlreadyOwned = 6,
-    NoClaim = 7,
-    StillWaiting = 8,
-    NotOwned = 9,
-    NothingThere = 10,
-    TooEarly = 11,
-    OldProof = 12,
-    Disputed = 13,
+    BadIsrc = 101,
+    BadLineCount = 102,
+    BadAmount = 103,
+    TextTooLong = 104,
+    ProofExpired = 105,
+    AlreadyOwned = 106,
+    NoClaim = 107,
+    StillWaiting = 108,
+    NotOwned = 109,
+    NothingThere = 110,
+    TooEarly = 111,
+    OldProof = 112,
+    Disputed = 113,
 }
 
 #[contractevent]

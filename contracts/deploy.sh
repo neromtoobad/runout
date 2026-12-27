@@ -18,12 +18,12 @@ if ! stellar keys address "$DEPLOYER" >/dev/null 2>&1; then
 fi
 
 # The verifier only signs messages. It never holds funds or sends transactions.
-if ! grep -q '^VERIFIER_SECRET=' "$ENV_FILE"; then
+if ! grep -q '^VERIFIER_SECRET=.' "$ENV_FILE"; then
   node -e 'const {generateKeyPairSync}=require("crypto");
     const k=generateKeyPairSync("ed25519").privateKey.export({format:"jwk"});
     console.log("VERIFIER_SECRET="+Buffer.from(k.d,"base64url").toString("hex"))' >> "$ENV_FILE"
 fi
-VERIFIER=$(VERIFIER_SECRET=$(grep '^VERIFIER_SECRET=' "$ENV_FILE" | cut -d= -f2) node -e '
+VERIFIER=$(VERIFIER_SECRET=$(grep '^VERIFIER_SECRET=.' "$ENV_FILE" | tail -1 | cut -d= -f2) node -e '
   const c=require("crypto"), der=Buffer.concat([Buffer.from("302e020100300506032b657004220420","hex"),Buffer.from(process.env.VERIFIER_SECRET,"hex")]);
   const pub=c.createPublicKey(c.createPrivateKey({key:der,format:"der",type:"pkcs8"})).export({format:"jwk"}).x;
   console.log(Buffer.from(pub,"base64url").toString("hex"))')
