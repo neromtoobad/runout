@@ -1,8 +1,8 @@
 /**
  * Checks what the README says against the live contract and site.
  *
- *   npm run check:live            about a minute
- *   npm run check:live -- --full  also waits for a claim to pay out, about 4 minutes
+ *   npm run check:live            about two minutes
+ *   npm run check:live -- --full  also waits for a claim to pay out, about 5 minutes
  *
  * It makes a throwaway wallet and uses free test money. SITE picks another server.
  */
@@ -26,6 +26,7 @@ import {
   withdraw,
 } from "../lib/chain.ts";
 import { newDemoIsrc } from "../lib/demo.ts";
+import { type Outcome, PRIZE, type Scene, copyApproval, forgeApproval, setScene, skipWait, swapSong } from "../lib/steal.ts";
 
 const SITE = (process.env.SITE || "https://runout.nerom.site").replace(/\/$/, "");
 const FULL = process.argv.includes("--full");
@@ -76,6 +77,23 @@ async function askForPageCheck(isrc: string, payee: string, url?: string): Promi
   return result;
 }
 
+/** The thefts from the /steal page, with wallets of their own so they can run beside everything else. */
+async function checkThefts() {
+  let scene: Scene | undefined;
+  const theft = (name: string, attempt: (scene: Scene, ask: typeof askForPageCheck) => Promise<Outcome>) =>
+    check(`Stellar refuses a thief who ${name}`, async () => {
+      scene ??= await setScene();
+      return explorer.tx((await attempt(scene, askForPageCheck)).hash);
+    });
+  await theft("makes up an approval", forgeApproval);
+  await theft("copies the artist's approval", copyApproval);
+  await theft("uses an approval from another song", swapSong);
+  await theft("tries to collect before the wait is over", skipWait);
+  await check("After every theft the money is still at the song's address", async () => {
+    expect(scene !== undefined && fromUnits(await usdcAt(await addressOf(scene.song))) === PRIZE, "wrong balance");
+  });
+}
+
 const dj = keypairSigner(Keypair.random());
 const artist = keypairSigner(Keypair.random());
 const stranger = keypairSigner(Keypair.random());
@@ -83,6 +101,7 @@ const songs = [newDemoIsrc(), newDemoIsrc(), newDemoIsrc()];
 const AMOUNT = 1;
 
 console.log(`Contract ${deployment.registry}\nSite     ${SITE}\n`);
+const thefts = checkThefts();
 await Promise.all([ensureUsdc(dj, 10), ensureUsdc(artist, 0), ensureUsdc(stranger, 0)]);
 
 await check("Songs have an address before any contract is there", async () => {
@@ -110,6 +129,16 @@ await Promise.all([
     expect(pages?.length > 0, "no pages were found for this artist");
     await refuses(askForPageCheck(isrc, artist.address, pages[0].url), /not there yet/);
     return pages[0].url;
+  }),
+  check("An artist's page adds up what is waiting for all their songs", async () => {
+    const page = await (await fetch(`${SITE}/artist/369056`)).text(); // Bicep
+    expect(page.includes("/song/GBCFB1700229"), "Glue is not listed as paid");
+    return `${SITE}/artist/369056`;
+  }),
+  check("A song has a share card", async () => {
+    const card = await fetch(`${SITE}/song/GBCFB1700229/opengraph-image`);
+    expect(card.ok && card.headers.get("content-type") === "image/png", "no image came back");
+    return card.url;
   }),
   check("A page that is not listed for the artist is refused", () =>
     refuses(askForPageCheck("GBCFB1700229", artist.address, "https://example.com/"), /not listed/)),
@@ -145,6 +174,8 @@ await check("A newer page check replaces a wrong claim, and the old check cannot
   const claim = (await registry().open_claim({ isrc: songs[2] })).result;
   expect(claim?.payee === artist.address, "the wrong person holds the claim");
 });
+
+await thefts;
 
 if (FULL) {
   console.log(`      waiting ${deployment.waitSecs} seconds for the claim…`);
