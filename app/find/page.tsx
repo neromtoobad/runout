@@ -11,7 +11,7 @@ export default async function Find({ searchParams }: { searchParams: Promise<{ q
     <main>
       <div className="page">
         <h1>Find a song</h1>
-        <p className="lead">See what is waiting for it, and claim it if it's yours.</p>
+        <p className="lead">See what is waiting for it, or for everything by one artist.</p>
         <SongSearch initial={typeof q === "string" ? q : ""} />
       </div>
       <Suspense>

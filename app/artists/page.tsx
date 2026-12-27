@@ -14,8 +14,8 @@ export default function Artists() {
       <section className="hero artists">
         <div className="hero-text">
           <h1>Your songs may already have money waiting.</h1>
-          <p>You don't need to sign up first. Find your song, prove it's yours, get paid.</p>
-          <ArtistSearch label="Search for one of your songs" />
+          <p>You don't need to sign up first. Find your songs, prove they're yours, get paid.</p>
+          <ArtistSearch label="Search for your artist name or a song" />
         </div>
         <BioCard />
       </section>

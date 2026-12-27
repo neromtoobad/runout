@@ -4,7 +4,7 @@ export function ArtistSearch({ label }: { label: string }) {
     <form className="search" action="/find">
       <label htmlFor="artist-search">{label}</label>
       <div>
-        <input id="artist-search" name="q" placeholder="Artist and title" autoComplete="off" required />
+        <input id="artist-search" name="q" placeholder="Artist or song" autoComplete="off" required />
         <button className="button dark">Search</button>
       </div>
     </form>

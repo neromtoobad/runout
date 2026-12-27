@@ -18,7 +18,7 @@ export default function Home() {
       </Suspense>
       <section className="band">
         <h2>Make music? See if your songs have been paid.</h2>
-        <ArtistSearch label="Search for one of your songs" />
+        <ArtistSearch label="Search for your artist name or a song" />
       </section>
     </main>
   );
