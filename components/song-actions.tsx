@@ -32,7 +32,7 @@ export function SongActions({ song }: { song: SongView }) {
   const [problem, setProblem] = useState("");
   const [done, setDone] = useState<Done | null>(null);
   const [mine, setMine] = useState(0);
-  const now = useNow();
+  const now = useNow(song.loadedAt);
 
   const address = signer?.address;
   const loadMine = useCallback(async () => {
@@ -276,8 +276,8 @@ function CopyLine({ text }: { text: string }) {
   );
 }
 
-function useNow(): number {
-  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
+function useNow(start: number): number {
+  const [now, setNow] = useState(start);
   useEffect(() => {
     const timer = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 1000);
     return () => clearInterval(timer);

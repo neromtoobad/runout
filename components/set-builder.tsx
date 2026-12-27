@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { type DragEvent, useRef, useState } from "react";
 import { api, messageOf } from "@/lib/api-client.ts";
 import { MAX_SONGS, type Signer, ensureUsdc, explorer, paySet, toUnits } from "@/lib/chain.ts";
@@ -16,6 +17,7 @@ type Paid = { id: number; hash: string; songs: number; total: number };
 const BATCH = 5;
 
 export function SetBuilder() {
+  const router = useRouter();
   const { signer, choose } = useWallet();
   const picker = useRef<HTMLInputElement>(null);
   const [items, setItems] = useState<Item[]>([]);
@@ -89,6 +91,7 @@ export function SetBuilder() {
       const { value, hash } = await paySet(from, title.trim() || "Untitled set", lines);
       setPaid({ id: value, hash, songs: songs.length, total: amount });
       setItems([]);
+      router.refresh();
     } catch (error) {
       setProblem(messageOf(error));
     } finally {

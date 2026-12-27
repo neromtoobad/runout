@@ -12,6 +12,8 @@ export type SongView = {
   owner: string | null;
   claim: { payee: string; proof: string; readyAt: number } | null;
   sets: number[];
+  /** Server time in seconds, so the first timer drawn matches on both sides. */
+  loadedAt: number;
 };
 
 export type SetView = {
@@ -42,6 +44,7 @@ export async function loadSong(isrc: string): Promise<SongView> {
     owner: song.owner ?? null,
     claim: claim ? { payee: claim.payee, proof: claim.proof, readyAt: Number(claim.ready_at) } : null,
     sets: [...song.sets].reverse(),
+    loadedAt: Math.floor(Date.now() / 1000),
   };
 }
 
