@@ -9,7 +9,8 @@ const KINDS: Record<string, PageKind> = {
   soundcloud: "soundcloud",
 };
 
-type Recording = { title: string; score?: number; "artist-credit": { artist: { id: string; name: string } }[] };
+type Artist = { id: string; name: string };
+export type Recording = { "artist-credit": { artist: Artist }[] };
 type Relation = { type: string; ended?: boolean; url: { resource: string } };
 
 const ATTEMPTS = 6;
@@ -28,7 +29,7 @@ function get<T>(path: string): Promise<T | null> {
 async function request<T>(path: string): Promise<T | null> {
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
     const response = await fetch(`${API}${path}&fmt=json`, {
-      headers: { "User-Agent": process.env.MUSICBRAINZ_USER_AGENT ?? "runout/0.1" },
+      headers: { "User-Agent": process.env.MUSICBRAINZ_USER_AGENT || "runout/0.1" },
       signal: AbortSignal.timeout(10_000),
     });
     if (response.ok) return (await response.json()) as T;
@@ -39,42 +40,25 @@ async function request<T>(path: string): Promise<T | null> {
   throw new Error("MusicBrainz is busy. Try again in a minute.");
 }
 
-/** `song` helps when MusicBrainz knows the song but not this code for it. */
-export async function findArtistPages(isrc: string, song?: { artist: string; title: string }): Promise<ArtistPage[]> {
-  const byCode = await get<{ recordings: Recording[] }>(`/isrc/${isrc}?inc=artist-credits`);
-  const recordings = byCode?.recordings ?? (song ? await findByName(song) : []);
-  const credits = recordings.flatMap((recording) => recording["artist-credit"]);
-  const artists = new Map(credits.map((credit) => [credit.artist.id, credit.artist.name]));
-
-  const pages: ArtistPage[] = [];
-  for (const [id, artist] of [...artists].slice(0, 3)) {
-    const details = await get<{ relations: Relation[] }>(`/artist/${id}?inc=url-rels`);
-    for (const relation of details?.relations ?? []) {
-      const kind = KINDS[relation.type];
-      if (kind && !relation.ended) pages.push({ kind, url: relation.url.resource, artist });
-    }
-  }
-  return pages;
-}
-
 /**
- * Artist and title must both match exactly. If two different artists fit, we
- * return nothing: guessing between namesakes could pay the wrong person.
+ * Pages of the first artist credited on the recording with this exact code.
+ *
+ * A guest on the song cannot claim it, and we never search by name, because a
+ * namesake could then be paid. If the code is listed under two different
+ * artists we cannot tell who is right, so nobody can claim it.
  */
-async function findByName({ artist, title }: { artist: string; title: string }): Promise<Recording[]> {
-  const quote = (text: string) => `"${text.replace(/["\\]/g, " ")}"`;
-  const query = encodeURIComponent(`recording:${quote(bareTitle(title))} AND artist:${quote(artist)}`);
-  const found = await get<{ recordings: Recording[] }>(`/recording?limit=25&query=${query}`);
-  const same = (found?.recordings ?? []).filter(
-    (recording) =>
-      plain(bareTitle(recording.title)) === plain(bareTitle(title)) &&
-      recording["artist-credit"].length === 1 &&
-      plain(recording["artist-credit"][0].artist.name) === plain(artist),
-  );
-  const artists = new Set(same.map((recording) => recording["artist-credit"][0].artist.id));
-  return artists.size === 1 ? same.slice(0, 1) : [];
+export async function findArtistPages(isrc: string): Promise<ArtistPage[]> {
+  const found = await get<{ recordings: Recording[] }>(`/isrc/${isrc}?inc=artist-credits`);
+  const artist = mainArtist(found?.recordings ?? []);
+  if (!artist) return [];
+  const details = await get<{ relations: Relation[] }>(`/artist/${artist.id}?inc=url-rels`);
+  return (details?.relations ?? []).flatMap((relation) => {
+    const kind = KINDS[relation.type];
+    return kind && !relation.ended ? [{ kind, url: relation.url.resource, artist: artist.name }] : [];
+  });
 }
 
-const bareTitle = (title: string) => title.replace(/\s*\((original|extended)( mix)?\)\s*$/i, "");
-const plain = (text: string) =>
-  text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+export function mainArtist(recordings: Recording[]): Artist | null {
+  const first = recordings.map((recording) => recording["artist-credit"][0]?.artist);
+  return first.length && first.every((artist) => artist && artist.id === first[0].id) ? first[0] : null;
+}

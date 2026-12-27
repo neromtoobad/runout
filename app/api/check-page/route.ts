@@ -3,7 +3,7 @@ import { findArtistPages } from "@/lib/artist-pages.ts";
 import { demoPage, isDemo } from "@/lib/demo.ts";
 import { BadRequest, answer, appUrl } from "@/lib/http.ts";
 import { pageShowsAddress } from "@/lib/page-check.ts";
-import { findSong, requireIsrc } from "@/lib/songs.ts";
+import { requireIsrc } from "@/lib/songs.ts";
 import { signPageCheck } from "@/lib/verifier.ts";
 
 export const maxDuration = 60;
@@ -30,7 +30,7 @@ export async function POST(request: Request) {
 
 /** Never trust a link from the request: it must be one MusicBrainz lists for this artist. */
 async function findListedPage(isrc: string, url: string) {
-  const pages = await findArtistPages(isrc, (await findSong(isrc)) ?? undefined);
+  const pages = await findArtistPages(isrc);
   const page = pages.find((candidate) => candidate.url === url);
   if (!page) throw new BadRequest("That page is not listed for this song's artist.");
   return page;
