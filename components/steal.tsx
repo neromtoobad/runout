@@ -140,7 +140,7 @@ export function Steal() {
         <div className="heist-record"><Record isrc={scene.song}><strong>{money(waiting)} USDC</strong></Record></div>
         <p className="heist-score" aria-live="polite">
           <strong>{beaten ? `${beaten} of ${ATTEMPTS.length} stopped` : "The money is in place"}</strong>
-          {money(waiting)} USDC is waiting at this song's address.
+          {money(waiting)} USDC is {beaten ? "still " : ""}waiting at this song's address.
         </p>
         <p className="heist-links">
           <a href={explorer.tx(scene.paidIn)} target="_blank" rel="noreferrer">See the payment</a>
