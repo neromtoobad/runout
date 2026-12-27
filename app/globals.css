@@ -57,6 +57,10 @@ h3 { font-size: 18px; line-height: 1.25; letter-spacing: -.02em; font-weight: 65
 .hero .drop { background: var(--ink); color: #fff; border-radius: 14px; padding: 28px; display: flex; flex-direction: column; justify-content: flex-end; gap: 18px; transition: background .15s, box-shadow .15s; }
 .drop.over { box-shadow: 0 0 0 6px var(--lime); }
 .drop p { margin: 0; max-width: none; font-size: 15px; font-weight: 400; display: flex; justify-content: center; gap: 24px; }
+.drop .choices { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; display: grid; gap: 6px; }
+.drop .choices button { width: 100%; display: flex; justify-content: space-between; gap: 16px; padding: 12px 14px; border: 0; border-radius: 8px; background: #2a2a2a; color: #fff; text-align: left; }
+.drop .choices button:hover { background: #3a3a3a; }
+.drop .choices span { opacity: .7; white-space: nowrap; }
 .drop form { display: grid; gap: 12px; }
 .drop textarea { width: 100%; border: 0; border-radius: 8px; background: #2a2a2a; padding: 12px; resize: vertical; }
 .hero .actions { align-self: end; display: grid; gap: 12px; }

@@ -1,10 +1,12 @@
 /**
- * Reads the set files DJ software exports and returns the songs in order.
+ * Reads the set files DJ software exports and returns the songs in order. A
+ * library export can hold many playlists, so the DJ picks the one they played.
  *
  * Supported: Rekordbox playlist or history (.txt, .xml), Serato history (.csv),
  * Traktor (.nml), M3U playlists, and plain "Artist - Title" lists.
  */
 export type SetLine = { artist: string; title: string; isrc?: string };
+export type Playlist = { name: string; lines: SetLine[] };
 
 import { normalizeIsrc } from "./isrc.ts";
 
@@ -16,15 +18,22 @@ export function decodeSetFile(bytes: Uint8Array): string {
   return new TextDecoder("utf-8").decode(bytes);
 }
 
-export function parseSet(text: string): SetLine[] {
+/** `name` is empty when the file does not say. */
+export function parsePlaylists(text: string): Playlist[] {
   const body = text.replace(/^\uFEFF/, "").trim();
-  if (!body) return [];
-  let lines: SetLine[];
-  if (/<NML[\s>]/i.test(body)) lines = parseTraktor(body);
-  else if (/<DJ_PLAYLISTS[\s>]/i.test(body)) lines = parseRekordboxXml(body);
-  else if (/^#EXTM3U|^#EXTINF/im.test(body)) lines = parseM3u(body);
-  else lines = parseTable(body) ?? parsePlain(body);
-  return lines.filter((line) => line.title);
+  const playlists = /<NML[\s>]/i.test(body)
+    ? parseTraktor(body)
+    : /<DJ_PLAYLISTS[\s>]/i.test(body)
+      ? parseRekordboxXml(body)
+      : [{ name: "", lines: parseList(body) }];
+  return playlists
+    .map(({ name, lines }) => ({ name, lines: lines.filter((line) => line.title) }))
+    .filter((playlist) => playlist.lines.length);
+}
+
+function parseList(body: string): SetLine[] {
+  if (/^#EXTM3U|^#EXTINF/im.test(body)) return parseM3u(body);
+  return parseTable(body) ?? parsePlain(body);
 }
 
 const COLUMNS = {
@@ -64,31 +73,44 @@ function parseM3u(body: string): SetLine[] {
   });
 }
 
-function parseTraktor(body: string): SetLine[] {
-  const entries = [...body.matchAll(/<ENTRY\b([^>]*)>([\s\S]*?)<\/ENTRY>/gi)];
+function parseTraktor(body: string): Playlist[] {
   const byFile = new Map<string, SetLine>();
-  const collection: SetLine[] = [];
-  const played: string[] = [];
-  for (const [, attributes, inner] of entries) {
-    const key = inner.match(/<PRIMARYKEY\b([^>]*)>/i);
-    if (key) {
-      played.push(attribute(key[1], "KEY"));
-      continue;
-    }
-    const line = { title: attribute(attributes, "TITLE"), artist: attribute(attributes, "ARTIST") };
-    collection.push(line);
-    const place = inner.match(/<LOCATION\b([^>]*)>/i)?.[1] ?? "";
-    byFile.set(attribute(place, "VOLUME") + attribute(place, "DIR") + attribute(place, "FILE"), line);
+  for (const [, attributes, inner] of body.matchAll(/<ENTRY\b([^>]*)>([\s\S]*?)<\/ENTRY>/gi)) {
+    const place = inner.match(/<LOCATION\b([^>]*)>/i)?.[1];
+    if (!place) continue; // a playlist entry, which only points at the collection
+    const file = attribute(place, "VOLUME") + attribute(place, "DIR") + attribute(place, "FILE");
+    byFile.set(file, { title: attribute(attributes, "TITLE"), artist: attribute(attributes, "ARTIST") });
   }
-  // The playlist part of the file holds the played order and points at the collection.
-  const inOrder = played.flatMap((key) => byFile.get(key) ?? []);
-  return inOrder.length ? inOrder : collection;
+  return playlistsOr(byFile, nodes(body, "PLAYLIST").map(({ name, inner }) => ({
+    name,
+    lines: [...inner.matchAll(/<PRIMARYKEY\b([^>]*)>/gi)].flatMap(([, key]) => byFile.get(attribute(key, "KEY")) ?? []),
+  })));
 }
 
-function parseRekordboxXml(body: string): SetLine[] {
-  return [...body.matchAll(/<TRACK\b([^>]*)>/gi)]
-    .map(([, attributes]) => ({ title: attribute(attributes, "Name"), artist: attribute(attributes, "Artist") }))
-    .filter((line) => line.title);
+function parseRekordboxXml(body: string): Playlist[] {
+  const [collection] = body.split(/<PLAYLISTS\b/i);
+  const songs = new Map<string, SetLine>();
+  for (const [, attributes] of collection.matchAll(/<TRACK\b([^>]*)>/gi)) {
+    const line = { title: attribute(attributes, "Name"), artist: attribute(attributes, "Artist") };
+    songs.set(attribute(attributes, "TrackID"), line);
+  }
+  return playlistsOr(songs, nodes(body, "1").map(({ name, inner }) => ({
+    name,
+    lines: [...inner.matchAll(/<TRACK\b([^>]*)>/gi)].flatMap(([, track]) => songs.get(attribute(track, "Key")) ?? []),
+  })));
+}
+
+/** Finds nodes of one type that have no nodes inside them. Playlists never do; folders do. */
+function nodes(body: string, type: string): { name: string; inner: string }[] {
+  const leaves = body.matchAll(/<NODE\b([^>]*)(?<!\/)>((?:(?!<NODE\b)[\s\S])*?)<\/NODE>/gi);
+  return [...leaves]
+    .filter(([, attributes]) => attribute(attributes, "TYPE") === type)
+    .map(([, attributes, inner]) => ({ name: attribute(attributes, "NAME"), inner }));
+}
+
+/** A file with no playlists at all can only mean its whole collection. */
+function playlistsOr(collection: Map<string, SetLine>, playlists: Playlist[]): Playlist[] {
+  return playlists.length ? playlists : [{ name: "", lines: [...collection.values()] }];
 }
 
 function attribute(attributes: string, name: string): string {

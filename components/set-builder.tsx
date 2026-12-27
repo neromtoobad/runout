@@ -4,10 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type DragEvent, useRef, useState } from "react";
 import { api, messageOf } from "@/lib/api-client.ts";
-import { MAX_SONGS, type Signer, ensureUsdc, explorer, paySet, toUnits } from "@/lib/chain.ts";
+import { MAX_SONGS, type Signer, ensureUsdc, explorer, paySet, splitEvenly, toUnits } from "@/lib/chain.ts";
 import type { Match, Track } from "@/lib/deezer.ts";
 import { money, plural } from "@/lib/format.ts";
-import { type SetLine, decodeSetFile, parseSet } from "@/lib/parse-set.ts";
+import { type Playlist, type SetLine, decodeSetFile, parsePlaylists } from "@/lib/parse-set.ts";
 import { Cover } from "./sleeve.tsx";
 import { useWallet } from "./wallet.tsx";
 
@@ -15,12 +15,15 @@ type Item = { key: number; line: SetLine; match: Match | null; track: Track | nu
 type Paid = { id: number; hash: string; songs: number; total: number };
 
 const BATCH = 5;
+const MAX_LINES = 120;
 
 export function SetBuilder() {
   const router = useRouter();
   const { signer, choose } = useWallet();
   const picker = useRef<HTMLInputElement>(null);
+  const run = useRef(0); // goes up when the set changes, so late answers for an old one are dropped
   const [items, setItems] = useState<Item[]>([]);
+  const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [title, setTitle] = useState("");
   const [total, setTotal] = useState("20");
   const [pasting, setPasting] = useState(false);
@@ -34,11 +37,27 @@ export function SetBuilder() {
   const amount = Number(total);
   const each = songs.length ? amount / songs.length : 0;
 
-  async function start(lines: SetLine[], name: string) {
+  function open(text: string, fallbackName: string) {
+    const found = parsePlaylists(text);
     setProblem("");
+    setPlaylists([]);
+    if (!found.length) setProblem("We could not find any songs in that. Try a Rekordbox, Serato, Traktor or M3U file.");
+    else if (found.length > 1) setPlaylists(found);
+    else void start(found[0].lines, found[0].name || fallbackName);
+  }
+
+  function startOver() {
+    run.current++;
+    setItems([]);
+    setProblem("");
+  }
+
+  async function start(lines: SetLine[], name: string) {
+    const thisRun = ++run.current;
+    setPlaylists([]);
     setPaid(null);
-    if (!lines.length) {
-      setProblem("We could not find any songs in that. Try a Rekordbox, Serato, Traktor or M3U file.");
+    if (lines.length > MAX_LINES) {
+      setProblem(`That list has ${lines.length} songs. Choose the one set you played.`);
       return;
     }
     setPasting(false);
@@ -49,9 +68,10 @@ export function SetBuilder() {
       const matches = await api<{ matches: Match[] }>("/api/match", { lines: batch })
         .then((result) => result.matches)
         .catch((error): Match[] => {
-          setProblem(messageOf(error));
+          if (run.current === thisRun) setProblem(messageOf(error));
           return batch.map((line) => ({ line, track: null, sure: false, others: [] }));
         });
+      if (run.current !== thisRun) return;
       setItems((now) =>
         now.map((item) => {
           const match = matches[item.key - from];
@@ -64,11 +84,11 @@ export function SetBuilder() {
   async function openFile(file: File | undefined) {
     if (!file) return;
     const text = decodeSetFile(new Uint8Array(await file.arrayBuffer()));
-    await start(parseSet(text), file.name.replace(/\.[^.]+$/, ""));
+    open(text, file.name.replace(/\.[^.]+$/, ""));
   }
 
   async function openSample() {
-    await start(parseSet(await (await fetch("/sample-set.txt")).text()), "Sample set");
+    open(await (await fetch("/sample-set.txt")).text(), "Sample set");
   }
 
   function drop(event: DragEvent) {
@@ -87,7 +107,8 @@ export function SetBuilder() {
       setBusy("Getting your wallet ready…");
       await ensureUsdc(from, amount);
       setBusy("Paying every song…");
-      const lines = songs.map((item) => ({ isrc: item.track!.isrc, amount: toUnits(each) }));
+      const shares = splitEvenly(toUnits(amount), songs.length);
+      const lines = songs.map((item, index) => ({ isrc: item.track!.isrc, amount: shares[index] }));
       const { value, hash } = await paySet(from, title.trim() || "Untitled set", lines);
       setPaid({ id: value, hash, songs: songs.length, total: amount });
       setItems([]);
@@ -128,8 +149,22 @@ export function SetBuilder() {
           onDragLeave={() => setOver(false)}
           onDrop={drop}
         >
-          {pasting ? (
-            <form action={(form) => start(parseSet(String(form.get("list"))), "Pasted set")}>
+          {playlists.length ? (
+            <>
+              <h2>Which set did you play?</h2>
+              <ul className="choices">
+                {playlists.map((playlist, index) => (
+                  <li key={index}>
+                    <button onClick={() => start(playlist.lines, playlist.name || "My set")}>
+                      {playlist.name || "Unnamed"} <span>{plural(playlist.lines.length, "song")}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <p><button className="text-button" onClick={() => setPlaylists([])}>Choose another file</button></p>
+            </>
+          ) : pasting ? (
+            <form action={(form) => open(String(form.get("list")), "Pasted set")}>
               <label htmlFor="list">One song per line, artist first</label>
               <textarea id="list" name="list" rows={6} placeholder="Bicep - Glue" autoFocus />
               <button className="button light">Find these songs</button>
@@ -178,7 +213,7 @@ export function SetBuilder() {
           <span>Set name</span>
           <input value={title} maxLength={80} onChange={(event) => setTitle(event.target.value)} />
         </label>
-        <button className="text-button" onClick={() => setItems([])}>Start over</button>
+        <button className="text-button" onClick={startOver}>Start over</button>
       </div>
 
       <div className="sleeves">
@@ -202,7 +237,7 @@ export function SetBuilder() {
           </span>
         </label>
         <p aria-live="polite">
-          {problem || blocker || busy || `${money(each)} USDC for each of ${plural(songs.length, "song")}`}
+          {problem || blocker || busy || `${money(each)} USDC for each of ${plural(songs.length, "song")}. Once an artist has claimed a song, payments to it are final.`}
         </p>
         <button
           className="button dark"
