@@ -1,0 +1,102 @@
+# Runout
+
+**A DJ uploads the songs they played, and every producer gets paid in USDC on Stellar, including the ones who have never heard of Stellar.**
+
+Live on Stellar testnet: **https://runout.nerom.site** (no wallet or account needed to try it)
+
+![Runout's home page with recently paid songs](docs/home.jpg)
+
+Every released recording has a code called an ISRC. Runout turns that code into one fixed Stellar address. The address can receive money before the artist signs up and before any contract exists there. When the artist proves who they are, the contract is created at that address and pays out.
+
+## Who it is for
+
+Club DJs who want some of their fee to reach the people whose music they played, and the producers of that music.
+
+Aslice proved the demand. It moved [over $422,000 from 935 DJs to more than 27,000 producers](https://ra.co/news/81207) before closing in September 2024. The money went through the company, and producers who had not registered had [until the end of that year](https://cdm.link/2024/09/aslice-rip/) to sign up for theirs. With Runout, nobody holds the money. It sits at the song's own address and does not depend on us staying in business.
+
+## Try it in two minutes
+
+1. Open [runout.nerom.site](https://runout.nerom.site) and press **Try a sample set**. Ten real songs are matched.
+2. Press **Connect wallet to pay**, choose **Use a test wallet**, then **Pay 20 USDC**. The page makes a wallet, gets free test money and pays all ten songs with one signature. It takes about 20 seconds.
+3. Open [For artists](https://runout.nerom.site/artists) and press **Pay a demo song**, then claim it as the made-up demo artist. The payout unlocks after three minutes.
+
+## Run it
+
+You need Node 22.12 or newer.
+
+```bash
+git clone https://github.com/neromtoobad/runout && cd runout && npm ci
+```
+
+Then start it with one command:
+
+```bash
+npm start
+```
+
+Open http://localhost:3000. No settings are needed. Your copy uses the same testnet contract, and asks the hosted server to approve claims because only that server holds the approval key. [.env.example](.env.example) lists the optional settings.
+
+| Command | What it does |
+|---|---|
+| `npm run check:live` | Pays, claims and takes back money on the live contract and prints PASS or FAIL for each claim below. About a minute. |
+| `npm run check:live -- --full` | Also waits for a claim to pay out. About 4 minutes. |
+| `npm test` | File importer, page checker and error message tests |
+| `npm run test:contracts` | 17 contract tests. Needs Rust and [stellar-cli](https://developers.stellar.org/docs/tools/cli) 30 or newer. |
+| `contracts/deploy.sh` | Deploys your own contracts with your own approval key |
+
+![A song page: money waiting, and a way to claim it](docs/song.jpg)
+
+## How it works
+
+1. **Read the set.** [`lib/parse-set.ts`](lib/parse-set.ts) reads Rekordbox, Serato, Traktor and M3U files, or a pasted list.
+2. **Match the songs.** [`lib/deezer.ts`](lib/deezer.ts) finds each song and its ISRC. Anything uncertain has to be confirmed before you can pay.
+3. **Pay once.** `pay_set` in [`contracts/registry`](contracts/registry/src/lib.rs) works out each song's address and sends up to 40 payments in one transaction. No contract is created at those addresses yet.
+4. **Claim.** The artist puts their Stellar address on their own website, or in their Bandcamp or SoundCloud bio. [`lib/artist-pages.ts`](lib/artist-pages.ts) finds those pages through MusicBrainz, [`lib/page-check.ts`](lib/page-check.ts) reads them, and the server signs what it saw.
+5. **Wait, then collect.** The contract checks the signature and starts a waiting period. After it, `finish_claim` creates the [vault contract](contracts/vault/src/lib.rs) at the song's address and pays the artist.
+
+## What you can check
+
+Everything here is on testnet. `npm run check:live` tests the rows marked with ✓.
+
+| Claim | Code | Evidence |
+|---|---|---|
+| One signature pays a whole set ✓ | [`pay_set`](contracts/registry/src/lib.rs#L86) | [10 real songs, 20 USDC, 1.04 XLM fee](https://stellar.expert/explorer/testnet/tx/7b150a5310ac403428556e95a37514dbda39dd831d605401bb973b52e38eec3a) |
+| Songs hold money before a contract exists there ✓ | [`song_address`](contracts/registry/src/lib.rs#L53) | [Glue by Bicep](https://runout.nerom.site/song/GBCFB1700229) |
+| A claim needs a signed page check for that exact wallet and song ✓ | [`claim`](contracts/registry/src/lib.rs#L164) | Changed and borrowed checks are refused |
+| A page without the address, or not listed for the artist, is refused ✓ | [`check-page`](app/api/check-page/route.ts) | Tested against Bicep's real Bandcamp page |
+| A DJ can take their payment back during the waiting period ✓ | [`take_back`](contracts/registry/src/lib.rs#L281) | [Transaction](https://stellar.expert/explorer/testnet/tx/656469433ce4c26edd4b92e4efc5a3bf7a58fc7659dc5eba35338fd24dafdfdf) |
+| A finished claim creates the contract and pays the artist ✓ (`--full`) | [`finish_claim`](contracts/registry/src/lib.rs#L241) | [Transaction](https://stellar.expert/explorer/testnet/tx/d47b420fd281fa5f1b385de48a8bcf3da9ce30053bfbef520e21be286e0a8f80) |
+| Later payments are the artist's to collect ✓ (`--full`) | [`withdraw`](contracts/registry/src/lib.rs#L265) | [Transaction](https://stellar.expert/explorer/testnet/tx/7c2d34c54385950120f27f5f48a5bf49ea084005701c8295d9f50f8e85fc918e) |
+
+| Contract | Address |
+|---|---|
+| Registry | [`CCRRWYZ22MWINEOSTUXMAOONQ3L3A6SDBJ5GAO5DSHBIBHYVTMP3FQJZ`](https://stellar.expert/explorer/testnet/contract/CCRRWYZ22MWINEOSTUXMAOONQ3L3A6SDBJ5GAO5DSHBIBHYVTMP3FQJZ) |
+| USDC (Circle's testnet token) | [`CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`](https://stellar.expert/explorer/testnet/contract/CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA) |
+
+Built with Protocol 30, Soroban SDK 30, Stellar SDK 17 and the Varial wallet SDK 7.
+
+## Who you have to trust
+
+- **Nobody can move the money by hand.** The contracts have no admin, no upgrade function and no pause.
+- **The page checker is trusted to read pages honestly.** Its key can only say "this page shows this address". It cannot move money, but a stolen key could open false claims. The waiting period exists for that: DJs can take their money back before a false claim pays out. A new check of the artist's page with a different address replaces the claim and restarts the wait.
+- **MusicBrainz is trusted to list the right pages.** Anyone can edit it, so a bad edit could point a claim at the wrong page. The waiting period is the only protection today.
+- **If nobody claims,** each DJ can take back their own payment 30 days after they last paid that song.
+
+## What is not real or not finished
+
+- **Testnet only.** No real money moves. The contracts have not been audited.
+- **The waiting period is 3 minutes here** so it can be tried. With real money it should be about a week, and the refund date about a year.
+- **Demo songs are made up.** Their codes start with `ZZRUN`, and their artist's page always shows your address. They exist so anyone can try a claim.
+- **No real artist has claimed a song yet.** Bandcamp, SoundCloud and website checks are tested on real pages that do not have an address, and on sample pages that do.
+- **File import is tested on samples** written to match each program's format, not on exports from a working DJ's laptop.
+- **Many small artists have no pages in MusicBrainz.** In a check of six club tracks, four artists had a usable page. The others would have to add one.
+- **One artist per song.** There are no splits between collaborators or labels, and an ISRC does not prove who owns a recording. The same recording can also have more than one ISRC.
+- **Warnings about claims are not sent.** A DJ has to visit the song page to see that a claim is open.
+- **Song details come from Deezer's public API,** which is for non-commercial use. A real launch needs a licensed catalogue. Only [`lib/deezer.ts`](lib/deezer.ts) would change.
+- **Varial wallet support is built but has not been tested with the extension.** Everything above was done with the test wallet.
+
+## Built for Stellar Hacks: Full Orbit
+
+All code was written during the event, starting December 27, 2026, with Claude Code. Nothing was carried over from earlier projects. `lib/registry-client.ts` is generated by `stellar contract bindings typescript`.
+
+MIT licensed. Song details and covers come from [Deezer](https://www.deezer.com), and artist links from [MusicBrainz](https://musicbrainz.org).
