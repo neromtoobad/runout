@@ -23,7 +23,7 @@ export default async function SongPage({ params }: Props) {
   const isrc = normalizeIsrc((await params).isrc);
   if (!isrc) notFound();
   const song = await loadSong(isrc);
-  const sets = (await Promise.all(song.sets.slice(0, 5).map(loadSet))).filter((set) => set !== null);
+  const sets = (await Promise.all(song.sets.slice(0, 5).map((id) => loadSet(id, 0)))).filter((set) => set !== null);
 
   return (
     <main className="song">

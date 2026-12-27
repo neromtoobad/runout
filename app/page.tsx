@@ -28,8 +28,8 @@ export default function Home() {
 }
 
 async function RecentlyPaid() {
-  const sets = await loadRecentSets(3).catch(() => []);
-  const songs = new Map(sets.flatMap((set) => set.songs).map((song) => [song.isrc, song]));
+  const sets = await loadRecentSets(3, 10).catch(() => []);
+  const songs = new Map(sets.flatMap((set) => set.songs.slice(0, 10)).map((song) => [song.isrc, song]));
   if (!songs.size) return null;
   return (
     <section className="recent">

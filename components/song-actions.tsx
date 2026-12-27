@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 import { api, messageOf } from "@/lib/api-client.ts";
 import type { ArtistPage } from "@/lib/artist-pages.ts";
 import {
@@ -28,12 +28,14 @@ type Run = (label: string, work: () => Promise<Done>) => Promise<void>;
 export function SongActions({ song }: { song: SongView }) {
   const router = useRouter();
   const { signer, choose } = useWallet();
-  const [busy, setBusy] = useState("");
+  const [working, setWorking] = useState("");
+  const [refreshing, startRefresh] = useTransition();
   const [problem, setProblem] = useState("");
   const [done, setDone] = useState<Done | null>(null);
   const [mine, setMine] = useState(0);
   const now = useNow(song.loadedAt);
 
+  const busy = working || (refreshing ? "Updating this page…" : "");
   const address = signer?.address;
   const loadMine = useCallback(async () => {
     if (!address) return setMine(0);
@@ -46,17 +48,17 @@ export function SongActions({ song }: { song: SongView }) {
   }, [loadMine]);
 
   const run: Run = async (label, work) => {
-    setBusy(label);
+    setWorking(label);
     setProblem("");
     setDone(null);
     try {
       setDone(await work());
       await loadMine();
-      router.refresh();
+      startRefresh(() => router.refresh());
     } catch (error) {
       setProblem(messageOf(error));
     } finally {
-      setBusy("");
+      setWorking("");
     }
   };
 
@@ -69,8 +71,9 @@ export function SongActions({ song }: { song: SongView }) {
         <section className="panel">
           <h2>{isOwner ? "This song is yours" : "The artist has claimed this song"}</h2>
           <p>
-            New payments go straight to its owner,{" "}
-            <a href={explorer.account(song.owner)} target="_blank" rel="noreferrer">{shortAddress(song.owner)}</a>.
+            It belongs to{" "}
+            <a href={explorer.account(song.owner)} target="_blank" rel="noreferrer">{shortAddress(song.owner)}</a>. New
+            payments wait here for them to collect.
           </p>
           {isOwner && signer && song.waiting > 0 && (
             <button
@@ -137,7 +140,7 @@ export function SongActions({ song }: { song: SongView }) {
       <div aria-live="polite">
         {busy && <p className="status">{busy}</p>}
         {problem && <p className="problem" role="alert">{problem}</p>}
-        {done && (
+        {done && !busy && (
           <p className="status good">
             {done.text}{" "}
             <a href={explorer.tx(done.hash)} target="_blank" rel="noreferrer">See it on Stellar</a>
@@ -181,7 +184,7 @@ function ClaimPanel({ song, busy, run }: { song: SongView; busy: string; run: Ru
       });
       await ensureUsdc(signer, 0); // the payout fails if the wallet cannot hold USDC
       const { hash } = await claimSong(signer, song.isrc, check);
-      return { text: "Your claim is open. The money pays out when the timer ends.", hash };
+      return { text: "Your claim is open. Come back when the timer ends to collect the money.", hash };
     });
 
   if (!open) {
@@ -292,6 +295,6 @@ function clock(seconds: number): string {
 }
 
 function hostOf(url: string): string {
-  const { hostname, pathname } = new URL(url);
-  return hostname.replace(/^www\./, "") + (pathname === "/" ? "" : pathname);
+  const { host, pathname } = new URL(url);
+  return host.replace(/^www\./, "") + (pathname === "/" ? "" : pathname);
 }

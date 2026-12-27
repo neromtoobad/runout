@@ -8,10 +8,11 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Paid sets" };
 
 export default async function Sets() {
-  const sets = await loadRecentSets(12);
+  const sets = await loadRecentSets(12, 3);
   return (
     <main className="page">
       <h1>Paid sets</h1>
+      <p className="lead">Every payment is public. Sets made only of demo songs are not listed.</p>
       {!sets.length && <p className="lead">Nobody has paid a set yet. <Link href="/">Pay the first one</Link></p>}
       <ul className="sets">
         {sets.map((set) => (
