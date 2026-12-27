@@ -82,15 +82,19 @@ export async function takeBack(signer: Signer, isrc: string) {
   return submit(await registry(signer).take_back({ payer: signer.address, isrc }));
 }
 
-type ResultLike<T> = { isOk(): boolean; unwrap(): T; unwrapErr(): { message: string } };
+type ResultLike<T> = { isOk(): boolean; unwrap(): T };
 type Submittable<T> = {
   result: ResultLike<T>;
+  simulation?: object;
   signAndSend: () => Promise<{ result: ResultLike<T>; sendTransactionResponse?: { hash: string } }>;
 };
 
 /** Signs, sends and waits. Contract errors are raised before anything is signed. */
 async function submit<T>(tx: Submittable<T>): Promise<{ value: T; hash: string }> {
-  if (!tx.result.isOk()) throw new Error(explain(tx.result.unwrapErr().message));
+  if (!tx.result.isOk()) {
+    const failure = tx.simulation && "error" in tx.simulation ? String(tx.simulation.error) : "";
+    throw new Error(explain(failure));
+  }
   const sent = await tx.signAndSend();
   return { value: sent.result.unwrap(), hash: sent.sendTransactionResponse?.hash ?? "" };
 }
@@ -109,10 +113,10 @@ const MESSAGES: Record<string, string> = {
   TooEarly: "You can take money back while a claim is waiting, or after the refund date.",
 };
 
-export function explain(message: string): string {
-  const code = message.match(/Error\(Contract, #(\d+)\)/)?.[1];
-  const name = code ? Errors[Number(code) as keyof typeof Errors]?.message : message;
-  return (name && MESSAGES[name]) ?? message;
+/** Turns the network's "Error(Contract, #7)" into a sentence. */
+export function explain(failure: string): string {
+  const code = Number(failure.match(/Error\(Contract, #(\d+)\)/)?.[1]) as keyof typeof Errors;
+  return MESSAGES[Errors[code]?.message] ?? "Stellar refused this. Nothing was sent.";
 }
 
 // ---- accounts ----
