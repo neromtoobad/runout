@@ -24,6 +24,10 @@ impl Vault {
         Self::registry(env.clone()).require_auth();
         let max = env.storage().max_ttl();
         env.storage().instance().extend_ttl(max / 2, max);
-        token::TokenClient::new(&env, &token).transfer(&env.current_contract_address(), &to, &amount);
+        token::TokenClient::new(&env, &token).transfer(
+            &env.current_contract_address(),
+            &to,
+            &amount,
+        );
     }
 }
