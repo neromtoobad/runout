@@ -8,6 +8,7 @@ const PAGES = [
   ["/find", "Find a song"],
   ["/sets", "Paid sets"],
   ["/artists", "For artists"],
+  ["/steal", "Try to steal"],
 ];
 
 export function Header() {

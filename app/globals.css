@@ -6,6 +6,7 @@
   --pale: #f3f3f1;
   --pink: #ff5fa2;
   --lime: #d8ff4f;
+  --sky: #6fd3ff;
   --red: #b3123f;
   --edge: 28px;
   --inner: 56px;
@@ -158,6 +159,35 @@ h3 { font-size: 18px; line-height: 1.25; letter-spacing: -.02em; font-weight: 65
 .artists .search { margin: 36px 0 0; }
 .artists .search label { color: var(--ink); }
 .artists .search input { background: #fff; }
+
+/* trying to steal a song */
+.steal { background: var(--sky); }
+.steal .record-label, .heist-record .record-label { background: var(--lime); }
+.steal .hero-record strong { font-size: 34px; bottom: 54%; }
+.steal .hero-record span { font-size: 18px; top: 58%; }
+.steal .steal-step { min-height: 1.45em; margin-top: 20px; }
+.heist { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 72px; padding: 12px var(--inner) 0; align-items: start; }
+.heist aside { position: sticky; top: 24px; display: grid; gap: 24px; }
+.heist-record { background: var(--sky); border-radius: 24px; padding: 9%; }
+.heist-record strong { font-size: 6.2cqw; line-height: 1; letter-spacing: -.04em; max-width: 60%; translate: 0 -78%; }
+.heist-score strong { display: block; font-size: 30px; line-height: 1.1; letter-spacing: -.04em; margin-bottom: 6px; }
+.heist-links { display: flex; gap: 24px; }
+.heist-head { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 28px; }
+.heist-head h1 { font-size: clamp(38px, 4.8vw, 72px); }
+.attempt { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 32px; align-items: start; padding: 24px 0; border-top: 1px solid var(--line); }
+.attempt h2 { font-size: 24px; letter-spacing: -.035em; }
+.attempt p { margin-top: 6px; color: var(--soft); max-width: 34em; }
+.attempt .after { color: var(--ink); font-weight: 500; }
+.attempt .after a { margin-right: 10px; white-space: nowrap; }
+.attempt .problem { color: var(--red); }
+.attempt .button { min-width: 128px; }
+.attempts.artist { background: var(--lime); border-radius: 16px; padding: 0 24px; }
+.attempts.artist .attempt { border: 0; }
+.attempts.artist p { color: var(--ink); }
+.verdict { min-width: 128px; text-align: center; border-radius: 99px; padding: 11px 18px; background: var(--ink); color: #fff; letter-spacing: -.02em; animation: stamp .3s var(--ease); }
+@keyframes stamp { from { opacity: 0; transform: scale(1.25); } }
+.what-if { margin-top: 72px; }
+.what-if p { font-size: 18px; color: var(--soft); max-width: 40em; margin-top: 16px; }
 
 /* claim steps */
 .claim-steps { margin-top: 88px; }
@@ -329,6 +359,14 @@ code, .code { font: 14px/1.5 ui-monospace, "SF Mono", Menlo, monospace; overflow
   .song { grid-template-columns: 1fr; gap: 28px; }
   .stage { position: relative; top: 0; }
   .panel { padding: 20px; }
+  .heist { grid-template-columns: 1fr; gap: 32px; }
+  .heist aside { position: static; }
+  .heist-record { padding: 12px; width: 58%; }
+  .heist-head h1 { font-size: 34px; }
+  .attempt { grid-template-columns: 1fr; padding: 20px 0; }
+  .attempt .button { width: 100%; margin-top: 8px; }
+  .verdict { justify-self: start; margin-top: 4px; }
+  .attempts.artist { padding: 0 18px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
