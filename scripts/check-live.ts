@@ -78,11 +78,12 @@ async function askForPageCheck(isrc: string, payee: string, url?: string): Promi
 
 const dj = keypairSigner(Keypair.random());
 const artist = keypairSigner(Keypair.random());
+const stranger = keypairSigner(Keypair.random());
 const songs = [newDemoIsrc(), newDemoIsrc(), newDemoIsrc()];
 const AMOUNT = 1;
 
 console.log(`Contract ${deployment.registry}\nSite     ${SITE}\n`);
-await Promise.all([ensureUsdc(dj, 10), ensureUsdc(artist, 0)]);
+await Promise.all([ensureUsdc(dj, 10), ensureUsdc(artist, 0), ensureUsdc(stranger, 0)]);
 
 await check("Songs have an address before any contract is there", async () => {
   expect(!(await contractExists(await addressOf(songs[0]))), "a contract already exists");
@@ -136,6 +137,15 @@ await check("The DJ can take their payment back during the waiting period", asyn
   return explorer.tx(hash);
 });
 
+await check("A newer page check replaces a wrong claim, and the old check cannot be used again", async () => {
+  const old = await askForPageCheck(songs[2], stranger.address);
+  await claimSong(stranger, songs[2], old);
+  await claimSong(artist, songs[2], await askForPageCheck(songs[2], artist.address));
+  await refuses(claimSong(stranger, songs[2], old), /newer page check/);
+  const claim = (await registry().open_claim({ isrc: songs[2] })).result;
+  expect(claim?.payee === artist.address, "the wrong person holds the claim");
+});
+
 if (FULL) {
   console.log(`      waiting ${deployment.waitSecs} seconds for the claim…`);
   await new Promise((resolve) => setTimeout(resolve, (deployment.waitSecs + 10) * 1000));
@@ -151,6 +161,15 @@ if (FULL) {
     await refuses(takeBack(dj, songs[0]), /already belongs|nothing/i);
     const { hash } = await withdraw(artist, songs[0]);
     expect((await balances(artist.address)).usdc === AMOUNT * 2, "the artist did not get the money");
+    return explorer.tx(hash);
+  });
+
+  await check("A wrong claim on a paid-out song pauses collecting until the artist's page is checked again", async () => {
+    await paySet(dj, "Live check 3", [{ isrc: songs[0], amount: toUnits(AMOUNT) }]);
+    await claimSong(stranger, songs[0], await askForPageCheck(songs[0], stranger.address));
+    await refuses(withdraw(artist, songs[0]), /Someone else has claimed/);
+    const { hash } = await claimSong(artist, songs[0], await askForPageCheck(songs[0], artist.address));
+    await withdraw(artist, songs[0]);
     return explorer.tx(hash);
   });
 }
