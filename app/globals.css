@@ -358,6 +358,8 @@ code, .code { font: 14px/1.5 ui-monospace, "SF Mono", Menlo, monospace; overflow
   .actions .text-button { margin: 4px auto 0; }
   .hero-record, .try .hero-record { position: relative; right: 0; top: 0; translate: none; width: 132%; margin: 0 -16% -58%; }
   .hero-record strong { font-size: 18px; }
+  .steal .hero-record strong { font-size: 24px; }
+  .steal .hero-record span { font-size: 14px; }
   .hero-record span { font-size: 12px; line-height: 1.2; padding: 0; }
   .artists .bio { justify-self: center; }
   .recent { margin-top: 56px; }
