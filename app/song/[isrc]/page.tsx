@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Cover } from "@/components/sleeve.tsx";
 import { SongActions } from "@/components/song-actions.tsx";
 import { explorer } from "@/lib/chain.ts";
+import { isDemo } from "@/lib/demo.ts";
 import { money, plural } from "@/lib/format.ts";
 import { formatIsrc, normalizeIsrc } from "@/lib/isrc.ts";
 import { findSong } from "@/lib/songs.ts";
@@ -36,6 +37,12 @@ export default async function SongPage({ params }: Props) {
         <dl className="facts">
           <dt>Song code (ISRC)</dt>
           <dd>{formatIsrc(isrc)}</dd>
+          {song.track && !isDemo(isrc) && (
+            <>
+              <dt>Details and cover from</dt>
+              <dd><a href={`https://www.deezer.com/search/${encodeURIComponent(`${song.track.artist} ${song.track.title}`)}`} target="_blank" rel="noreferrer">Deezer</a></dd>
+            </>
+          )}
           <dt>Song's address</dt>
           <dd><a className="code" href={explorer.contract(song.address)} target="_blank" rel="noreferrer">{song.address}</a></dd>
         </dl>

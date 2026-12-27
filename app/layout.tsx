@@ -24,6 +24,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           {children}
           <footer className="footer">
             <p>Runs on Stellar's test network. No real money moves.</p>
+            <p>Song details from Deezer. Artist pages from MusicBrainz.</p>
             <p>
               <a href={explorer.contract(deployment.registry)} target="_blank" rel="noreferrer">Contract</a>
               <a href="https://github.com/neromtoobad/runout" target="_blank" rel="noreferrer">Code</a>

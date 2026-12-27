@@ -21,7 +21,7 @@ const POSSIBLE = 0.4;
 async function get<T>(path: string): Promise<T | null> {
   const response = await fetch(API + path, {
     signal: AbortSignal.timeout(8000),
-    next: { revalidate: 86_400 }, // song details rarely change
+    next: { revalidate: 3600 }, // brief on purpose: Deezer does not allow keeping a copy of its catalogue
   } as RequestInit);
   if (!response.ok) throw new Error(`The song catalogue answered ${response.status}.`);
   const body = (await response.json()) as T & { error?: { code: number; message?: string } };
