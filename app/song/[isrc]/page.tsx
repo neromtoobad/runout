@@ -3,8 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Record } from "@/components/record.tsx";
 import { Art } from "@/components/sleeve.tsx";
+import { Share } from "@/components/share.tsx";
 import { SongActions } from "@/components/song-actions.tsx";
 import { explorer } from "@/lib/chain.ts";
+import type { Track } from "@/lib/deezer.ts";
 import { isDemo } from "@/lib/demo.ts";
 import { money, plural } from "@/lib/format.ts";
 import { formatIsrc, normalizeIsrc } from "@/lib/isrc.ts";
@@ -35,9 +37,16 @@ export default async function SongPage({ params }: Props) {
       </div>
       <div>
         <h1>{song.track?.title ?? formatIsrc(isrc)}</h1>
-        <p className="artist">{song.track?.artist ?? "Unknown artist"}</p>
+        <p className="artist"><ArtistName track={song.track} /></p>
         <p className="waiting"><strong>{money(song.waiting)} USDC</strong> waiting</p>
         <SongActions song={song} />
+        {song.track && !isDemo(isrc) && !song.owner && song.waiting > 0 && (
+          <Share
+            title={`Tell ${song.track.artist}`}
+            text={`${money(song.waiting)} test USDC is waiting for "${song.track.title}" by ${song.track.artist} on Runout. It's a test version, so no real money yet.`}
+            path={`/song/${isrc}`}
+          />
+        )}
         <dl className="facts">
           <dt>Song code (ISRC)</dt>
           <dd>{formatIsrc(isrc)}</dd>
@@ -67,4 +76,9 @@ export default async function SongPage({ params }: Props) {
       </div>
     </main>
   );
+}
+
+function ArtistName({ track }: { track: Track | null }) {
+  if (!track) return "Unknown artist";
+  return track.artistId ? <Link href={`/artist/${track.artistId}`}>{track.artist}</Link> : track.artist;
 }

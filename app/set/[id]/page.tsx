@@ -1,17 +1,23 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CopyLink } from "@/components/copy-link.tsx";
+import { Share } from "@/components/share.tsx";
 import { Sleeve } from "@/components/sleeve.tsx";
 import { explorer } from "@/lib/chain.ts";
 import { day, money, plural, shortAddress } from "@/lib/format.ts";
-import { loadSet } from "@/lib/view.ts";
+import { findSet } from "@/lib/view.ts";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Paid set" };
 
-export default async function SetPage({ params }: { params: Promise<{ id: string }> }) {
-  const id = Number((await params).id);
-  const set = Number.isInteger(id) && id > 0 && id < 2 ** 32 ? await loadSet(id) : null;
+type Props = { params: Promise<{ id: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const set = await findSet((await params).id, 0).catch(() => null);
+  return { title: set?.title || "Paid set" };
+}
+
+export default async function SetPage({ params }: Props) {
+  const set = await findSet((await params).id);
   if (!set) notFound();
   return (
     <main className="page">
@@ -31,6 +37,11 @@ export default async function SetPage({ params }: { params: Promise<{ id: string
           <Sleeve key={index} isrc={song.isrc} track={song.track} tag={`${money(song.amount)} USDC`} />
         ))}
       </div>
+      <Share
+        title="Share this set"
+        text={`Every song in "${set.title}" has been paid: ${money(set.total)} test USDC to ${plural(set.songs.length, "song")}, on Runout. It's a test version, so no real money yet.`}
+        path={`/set/${set.id}`}
+      />
     </main>
   );
 }

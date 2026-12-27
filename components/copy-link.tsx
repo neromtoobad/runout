@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 
-export function CopyLink() {
+export function CopyLink({ url }: { url?: string }) {
   const [copied, setCopied] = useState(false);
   async function copy() {
-    await navigator.clipboard.writeText(location.href);
+    await navigator.clipboard.writeText(url ?? location.href);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }
