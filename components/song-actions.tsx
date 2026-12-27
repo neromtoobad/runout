@@ -95,7 +95,11 @@ export function SongActions({ song }: { song: SongView }) {
 
       {song.claim && (
         <section className="panel">
-          <h2>{secondsLeft > 0 ? "Someone is claiming this song" : "This claim is ready to pay out"}</h2>
+          <h2>
+            {secondsLeft <= 0
+              ? "This claim is ready to pay out"
+              : `${song.claim.payee === address ? "You are" : "Someone is"} claiming this song`}
+          </h2>
           <p>
             {shortAddress(song.claim.payee)} proved they control{" "}
             <a href={song.claim.proof} target="_blank" rel="noreferrer">{hostOf(song.claim.proof)}</a>.{" "}

@@ -80,7 +80,7 @@ Built with Protocol 30, Soroban SDK 30, Stellar SDK 17 and the Varial wallet SDK
 ## Who you have to trust
 
 - **Nobody can move the money by hand.** The contracts have no admin, no upgrade function and no pause.
-- **The page checker is trusted to read pages honestly.** Its key can only say "this page shows this address". It cannot move money, but a stolen key could open false claims. The waiting period exists for that: DJs can take their money back before a false claim pays out. A newer check of the artist's page with a different address replaces the claim and restarts the wait, even after a payout. Money already collected by a false claimant is gone.
+- **The page checker is trusted to read pages honestly.** Its key can only say "this page shows this address". It cannot move money, but a stolen key could open false claims, including on songs that already have an owner. The waiting period exists for that: DJs can take their money back before a false claim pays out. A newer check of the artist's page with a different address replaces the claim and restarts the wait, even after a payout. Money already collected by a false claimant is gone.
 - **MusicBrainz is trusted to list the right pages.** Anyone can edit it, so a bad edit could point a claim at the wrong page. The waiting period and a newer check by the real artist are the only protections today.
 - **If nobody claims,** each DJ can take back their own payment 30 days after they last paid that song.
 - **Once an artist owns a song, payments to it are final.** The payment page says so.
