@@ -21,6 +21,11 @@ pub const MAX_LINES: u32 = 40;
 pub const RECENT_SETS: u32 = 20;
 /// Longest title or proof link we store.
 const MAX_TEXT: u32 = 200;
+/// Storage is renewed to about 120 days, and only once under 30 days remain.
+/// Renewing on every payment made fees several times higher for no benefit.
+const DAY: u32 = 17_280;
+const RENEW_BELOW: u32 = 30 * DAY;
+const RENEW_TO: u32 = 120 * DAY;
 /// Domain tag for verifier signatures.
 const CLAIM_TAG: &str = "runout_claim_v1";
 
@@ -367,12 +372,18 @@ fn send_all(env: &Env, vault: &Address, token: &Address, to: &Address) -> i128 {
 }
 
 fn save<V: soroban_sdk::IntoVal<Env, soroban_sdk::Val>>(env: &Env, key: &Key, value: &V) {
-    let max = env.storage().max_ttl();
     env.storage().persistent().set(key, value);
-    env.storage().persistent().extend_ttl(key, max / 2, max);
+    env.storage()
+        .persistent()
+        .extend_ttl(key, RENEW_BELOW, RENEW_TO);
 }
 
+/// Renews the registry's data but not its code. Code costs far more to renew,
+/// so `contracts/renew.sh` pays for it instead of an unlucky user.
 fn keep_alive(env: &Env) {
-    let max = env.storage().max_ttl();
-    env.storage().instance().extend_ttl(max / 2, max);
+    env.deployer().extend_ttl_for_contract_instance(
+        env.current_contract_address(),
+        RENEW_BELOW,
+        RENEW_TO,
+    );
 }

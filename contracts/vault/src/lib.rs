@@ -4,6 +4,8 @@
 //! Only the registry that created it can move money out.
 use soroban_sdk::{contract, contractimpl, symbol_short, token, Address, Env, Symbol};
 
+/// Ledgers in a day, at one every five seconds.
+const DAY: u32 = 17_280;
 const REGISTRY: Symbol = symbol_short!("REGISTRY");
 
 #[contract]
@@ -22,8 +24,7 @@ impl Vault {
     /// Send `amount` of `token` to `to`. The registry must be the caller.
     pub fn send(env: Env, token: Address, to: Address, amount: i128) {
         Self::registry(env.clone()).require_auth();
-        let max = env.storage().max_ttl();
-        env.storage().instance().extend_ttl(max / 2, max);
+        env.storage().instance().extend_ttl(30 * DAY, 120 * DAY);
         token::TokenClient::new(&env, &token).transfer(
             &env.current_contract_address(),
             &to,
