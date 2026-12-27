@@ -23,6 +23,7 @@ const POSSIBLE = 0.4;
 
 /** Deezer's code for more than 50 requests in 5 seconds. */
 const TOO_MANY = 4;
+const BUSY_MS = 5000;
 const ATTEMPTS = 4;
 
 async function get<T>(path: string, attempt = 1): Promise<T | null> {
@@ -37,7 +38,9 @@ async function get<T>(path: string, attempt = 1): Promise<T | null> {
   if (!body.error) return body;
   if (body.error.code === 800) return null; // no such song
   if (body.error.code === TOO_MANY && attempt < ATTEMPTS) {
-    await new Promise((resolve) => setTimeout(resolve, 1700));
+    // A cached "too busy" is old news. Only wait if Deezer said it just now.
+    const age = Date.now() - Date.parse(response.headers.get("date") ?? "");
+    if (!(age > BUSY_MS)) await new Promise((resolve) => setTimeout(resolve, BUSY_MS / 3));
     return get(path, attempt + 1);
   }
   throw new Error(body.error.message || "The song catalogue is busy.");

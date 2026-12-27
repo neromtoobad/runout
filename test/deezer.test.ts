@@ -59,4 +59,14 @@ describe("songsBy", () => {
     expect(new Set(asked).size).toBe(2);
     vi.useRealTimers();
   });
+
+  it("does not wait when the busy answer came from the cache", async () => {
+    const old = { headers: { date: new Date(Date.now() - 60_000).toUTCString() } };
+    vi.stubGlobal("fetch", async (url: string) =>
+      url.includes("attempt=") ? reply({ id: 1, name: "Bicep" }) : new Response(JSON.stringify({ error: { code: 4 } }), old),
+    );
+    const start = Date.now();
+    await artistById(1);
+    expect(Date.now() - start).toBeLessThan(500);
+  });
 });
