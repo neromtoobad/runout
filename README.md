@@ -68,7 +68,7 @@ Everything here is on testnet. `npm run check:live` tests the rows marked with �
 | A newer page check replaces a wrong claim, and an old check cannot be reused ✓ | [`claim`](contracts/registry/src/lib.rs#L164) | [Test](contracts/registry/src/test.rs) `an_old_check_cannot_undo_a_newer_one` |
 | A finished claim creates the contract and pays the artist ✓ (`--full`) | [`finish_claim`](contracts/registry/src/lib.rs#L257) | [Transaction](https://stellar.expert/explorer/testnet/tx/d5a2e3eba48e4130073a71a011971382ea77829c7343188623365104cfbf74a0) |
 | Later payments are the artist's to collect ✓ (`--full`) | [`withdraw`](contracts/registry/src/lib.rs#L282) | [Transaction](https://stellar.expert/explorer/testnet/tx/21a5b9e82b5507fc0bb948daf0335bc3803072237b046639a96a32d033476c90) |
-| A wrong payout can be corrected: a new claim pauses collecting and can take the song over ✓ (`--full` tests the pause) | [`withdraw`](contracts/registry/src/lib.rs#L282) | [Test](contracts/registry/src/test.rs) `a_wrong_payout_can_be_corrected_by_a_newer_check` |
+| A wrong payout can be corrected: a new claim pauses collecting and can take the song over ✓ (`--full` tests the pause) | [`withdraw`](contracts/registry/src/lib.rs#L282) | [Demo song taken over after a payout](https://stellar.expert/explorer/testnet/tx/4241da37d8e7bbe5af1fe654e7563f9dd6ed6618c2f1f14ae1d38765ff5c9500) |
 
 | Contract | Address |
 |---|---|
