@@ -10,7 +10,7 @@ type DeezerTrack = {
   title: string;
   isrc?: string;
   artist: { name: string };
-  album?: { cover_medium?: string };
+  album?: { cover_big?: string };
 };
 
 const API = "https://api.deezer.com";
@@ -19,7 +19,10 @@ const SURE = 0.8;
 const POSSIBLE = 0.4;
 
 async function get<T>(path: string): Promise<T | null> {
-  const response = await fetch(API + path, { signal: AbortSignal.timeout(8000) });
+  const response = await fetch(API + path, {
+    signal: AbortSignal.timeout(8000),
+    next: { revalidate: 86_400 }, // song details rarely change
+  } as RequestInit);
   if (!response.ok) throw new Error(`The song catalogue answered ${response.status}.`);
   const body = (await response.json()) as T & { error?: { code: number; message?: string } };
   if (!body.error) return body;
@@ -30,7 +33,7 @@ async function get<T>(path: string): Promise<T | null> {
 function toTrack(raw: DeezerTrack): Track | null {
   const isrc = normalizeIsrc(raw.isrc ?? "");
   if (!isrc) return null;
-  return { isrc, title: raw.title, artist: raw.artist.name, cover: raw.album?.cover_medium ?? null };
+  return { isrc, title: raw.title, artist: raw.artist.name, cover: raw.album?.cover_big ?? null };
 }
 
 export async function trackByIsrc(isrc: string): Promise<Track | null> {

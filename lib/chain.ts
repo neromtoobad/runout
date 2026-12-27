@@ -9,6 +9,7 @@ import {
   Operation,
   Transaction,
   TransactionBuilder,
+  rpc,
 } from "@stellar/stellar-sdk";
 import deployment from "../deployments/testnet.json" with { type: "json" };
 import { Client, Errors } from "./registry-client.ts";
@@ -166,6 +167,30 @@ export async function setUpUsdc(signer: Signer, buyWithXlm = 0): Promise<string>
   const signed = await signer.sign(builder.setTimeout(60).build().toXDR());
   const sent = await horizon.submitTransaction(TransactionBuilder.fromXDR(signed, PASSPHRASE) as Transaction);
   return sent.hash;
+}
+
+/** Gets the account ready to spend `amount` USDC, using free test money where it can. */
+export async function ensureUsdc(signer: Signer, amount: number): Promise<void> {
+  let now = await balances(signer.address);
+  if (!now.exists) {
+    await fundWithTestXlm(signer.address);
+    now = await balances(signer.address);
+  }
+  if (now.usdc !== null && now.usdc >= amount) return;
+  const buyWithXlm = amount > 0 ? Math.min(Math.max(amount, 100), now.xlm - 50) : 0;
+  if (buyWithXlm < 0) throw new Error("This wallet needs more test XLM for fees.");
+  await setUpUsdc(signer, buyWithXlm);
+  const after = await balances(signer.address);
+  if ((after.usdc ?? 0) < amount) {
+    throw new Error(`This wallet has ${after.usdc?.toFixed(2)} USDC. Lower the amount or add test USDC.`);
+  }
+}
+
+/** USDC held at any address, including a song that has no contract yet. */
+export async function usdcAt(address: string): Promise<bigint> {
+  const server = new rpc.Server(RPC_URL);
+  const { balanceEntry } = await server.getAssetBalance(address, USDC, PASSPHRASE);
+  return BigInt(balanceEntry?.amount ?? 0);
 }
 
 // ---- amounts and links ----
