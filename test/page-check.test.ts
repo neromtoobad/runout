@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { artistText, isPrivate } from "../lib/page-check.ts";
+import { artistText, isPrivate, pageShowsAddress } from "../lib/page-check.ts";
 
 const ADDRESS = "G".padEnd(56, "A");
 
@@ -27,6 +27,14 @@ describe("artistText", () => {
     expect(artistText("website", `<head>${tag}</head><body></body>`)).toContain(ADDRESS);
     expect(artistText("website", `<head></head><body><p>${ADDRESS}</p>${tag}</body>`)).not.toContain(ADDRESS);
   });
+  it("ignores an address hidden inside another tag or a comment", () => {
+    const hidden = `<meta property="og:description" content="x name='stellar-address' content='${ADDRESS}'">`;
+    expect(artistText("website", `<head>${hidden}</head>`)).toBe("");
+    expect(artistText("website", `<head><!-- <meta name="stellar-address" content="${ADDRESS}"> --></head>`)).toBe("");
+  });
+  it("reads a meta tag written without quotes", () => {
+    expect(artistText("website", `<head><meta name=stellar-address content=${ADDRESS}></head>`)).toBe(ADDRESS);
+  });
 });
 
 describe("isPrivate", () => {
@@ -37,4 +45,13 @@ describe("isPrivate", () => {
   it("allows public ones", () => {
     for (const ip of ["104.16.1.1", "8.8.8.8", "2606:4700::1111"]) expect(isPrivate(ip), ip).toBe(false);
   });
+});
+
+it("never connects to a private network", async () => {
+  // localhost is a name, so this is refused during the lookup; the other two before it.
+  for (const url of ["http://localhost/", "http://127.0.0.1/", "http://[::1]/"]) {
+    const work = pageShowsAddress({ kind: "bandcamp", url, artist: "x" }, ADDRESS);
+    const error = await work.then(() => null, (failure: Error) => failure);
+    expect(`${error?.message} ${(error?.cause as Error | undefined)?.message}`).toContain("not on the public web");
+  }
 });
