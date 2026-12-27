@@ -61,7 +61,7 @@ The artist has to hear about it first. Every paid set, song and artist has a sha
 
 Everything here is on testnet. `npm run check:live` tests the rows marked with ✓.
 
-Transaction links open Stellar Expert. If it says a transaction was not found, look the same hash up on Stellar's own server: `https://horizon-testnet.stellar.org/transactions/<hash>`. A refused theft shows `"successful": false` there, like [this one](https://horizon-testnet.stellar.org/transactions/884f9626c615615ba9412b7c2e8661552747e9d97b11d4b6b54620f6704f4a20).
+Transaction links open Stellar Expert. If it says a transaction was not found, look the same hash up on Stellar's own server: `https://horizon-testnet.stellar.org/transactions/<hash>`. A refused theft shows `"successful": false` there, like [this one](https://horizon-testnet.stellar.org/transactions/14474fb9397234aae7feebac16cc0e93adf2f9759e5651237d02fa0c561a139e).
 
 | Claim | Code | Evidence |
 |---|---|---|
@@ -71,10 +71,10 @@ Transaction links open Stellar Expert. If it says a transaction was not found, l
 | A page without the address, or not listed for the artist, is refused ✓ | [`check-page`](app/api/check-page/route.ts) | Tested against Bicep's real Bandcamp page |
 | A DJ can take their payment back during the waiting period ✓ | [`take_back`](contracts/registry/src/lib.rs#L301) | [Transaction](https://stellar.expert/explorer/testnet/tx/60cb4b1cc16a80197c5860f72b752af944330b35708966ea2728e2523c5f4c9b) |
 | A newer page check replaces a wrong claim, and an old check cannot be reused ✓ | [`claim`](contracts/registry/src/lib.rs#L164) | [Test](contracts/registry/src/test.rs) `an_old_check_cannot_undo_a_newer_one` |
-| A made-up approval is refused ✓ | [`forgeApproval`](lib/steal.ts) | [Failed transaction](https://stellar.expert/explorer/testnet/tx/884f9626c615615ba9412b7c2e8661552747e9d97b11d4b6b54620f6704f4a20) |
-| The artist's approval is no use to anyone else ✓ | [`copyApproval`](lib/steal.ts) | [Failed transaction](https://stellar.expert/explorer/testnet/tx/0b617be767ca3a2eb48d4f17d08b1927aac18ab39ba0fbf08ca1adcaabb77885) |
-| An approval for one song does not work on another ✓ | [`swapSong`](lib/steal.ts) | [Failed transaction](https://stellar.expert/explorer/testnet/tx/5b90a20cb3accf9cda8138c1c926f65822c992458a084f25bbdec6b8f6b4f719) |
-| Nobody can collect before the wait is over ✓ | [`skipWait`](lib/steal.ts) | [Failed transaction](https://stellar.expert/explorer/testnet/tx/f93300635f4d1282e8ae5e7a202ac614a1149cb8b73e80f30b1c345641cb6d03) |
+| A made-up approval is refused ✓ | [`forgeApproval`](lib/steal.ts) | [Failed transaction](https://stellar.expert/explorer/testnet/tx/14474fb9397234aae7feebac16cc0e93adf2f9759e5651237d02fa0c561a139e) |
+| The artist's approval is no use to anyone else ✓ | [`copyApproval`](lib/steal.ts) | [Failed transaction](https://stellar.expert/explorer/testnet/tx/d9bfcc52d494f5ac1f8a130ec48456383ff586a8c27b0fce4b8726cf3540c81d) |
+| An approval for one song does not work on another ✓ | [`swapSong`](lib/steal.ts) | [Failed transaction](https://stellar.expert/explorer/testnet/tx/3d436e0a127a1de413686060f95a19a0ee9382a91334146c27a8007455889666) |
+| Nobody can collect before the wait is over ✓ | [`skipWait`](lib/steal.ts) | [Failed transaction](https://stellar.expert/explorer/testnet/tx/8aeecbd106641ab2d8fdd5b9105b8356bb85106dda72a6dd8d884b434bafc405) |
 | A finished claim creates the contract and pays the artist ✓ (`--full`) | [`finish_claim`](contracts/registry/src/lib.rs#L257) | [Transaction](https://stellar.expert/explorer/testnet/tx/d5a2e3eba48e4130073a71a011971382ea77829c7343188623365104cfbf74a0) |
 | Later payments are the artist's to collect ✓ (`--full`) | [`withdraw`](contracts/registry/src/lib.rs#L282) | [Transaction](https://stellar.expert/explorer/testnet/tx/21a5b9e82b5507fc0bb948daf0335bc3803072237b046639a96a32d033476c90) |
 | A wrong payout can be corrected: a new claim pauses collecting and can take the song over ✓ (`--full` tests the pause) | [`withdraw`](contracts/registry/src/lib.rs#L282) | [Demo song taken over after a payout](https://stellar.expert/explorer/testnet/tx/4241da37d8e7bbe5af1fe654e7563f9dd6ed6618c2f1f14ae1d38765ff5c9500) |
