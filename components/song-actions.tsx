@@ -64,6 +64,8 @@ export function SongActions({ song }: { song: SongView }) {
 
   const secondsLeft = song.claim ? song.claim.readyAt - now : 0;
   const isOwner = Boolean(address && address === song.owner);
+  // Anyone may claim, except someone who already owns the song or holds the open claim.
+  const canClaim = !address || address !== (song.claim ? song.claim.payee : song.owner);
   const canTakeBack = Boolean(mine) && !song.owner && ((song.claim && secondsLeft > 0) || now >= mine!.refundAt);
 
   return (
@@ -120,7 +122,7 @@ export function SongActions({ song }: { song: SongView }) {
         </section>
       )}
 
-      {!(isOwner && !song.claim) && song.claim?.payee !== address && <ClaimPanel song={song} busy={busy} run={run} />}
+      {canClaim && <ClaimPanel song={song} busy={busy} run={run} />}
 
       {mine && mine.amount > 0 && !song.owner && (
         <section className="panel quiet">

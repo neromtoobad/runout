@@ -39,20 +39,20 @@ Open http://localhost:3000. No settings are needed. Your copy uses the same test
 | Command | What it does |
 |---|---|
 | `npm run check:live` | Pays, claims and takes back money on the live contract and prints PASS or FAIL for each claim below. About a minute. |
-| `npm run check:live -- --full` | Also waits for a claim to pay out. About 4 minutes. |
-| `npm test` | File importer, page checker and error message tests |
-| `npm run test:contracts` | 17 contract tests. Needs Rust and [stellar-cli](https://developers.stellar.org/docs/tools/cli) 30 or newer. |
+| `npm run check:live -- --full` | Also waits for a claim to pay out. About 5 minutes. |
+| `npm test` | Tests for the file importer, song matching, page checker, payment split and error messages |
+| `npm run test:contracts` | 20 contract tests. Needs Rust and [stellar-cli](https://developers.stellar.org/docs/tools/cli) 30 or newer. |
 | `contracts/deploy.sh` | Deploys your own contracts with your own approval key |
 
 ![A song page: money waiting, and a way to claim it](docs/song.jpg)
 
 ## How it works
 
-1. **Read the set.** [`lib/parse-set.ts`](lib/parse-set.ts) reads Rekordbox, Serato, Traktor and M3U files, or a pasted list.
-2. **Match the songs.** [`lib/deezer.ts`](lib/deezer.ts) finds each song and its ISRC. Anything uncertain has to be confirmed before you can pay.
+1. **Read the set.** [`lib/parse-set.ts`](lib/parse-set.ts) reads Rekordbox, Serato, Traktor and M3U files, or a pasted list. If a file holds several playlists, you pick the one you played.
+2. **Match the songs.** [`lib/deezer.ts`](lib/deezer.ts) finds each song and its ISRC. If the artist or title does not closely match, you have to confirm the song before you can pay.
 3. **Pay once.** `pay_set` in [`contracts/registry`](contracts/registry/src/lib.rs) works out each song's address and sends up to 40 payments in one transaction. No contract is created at those addresses yet.
-4. **Claim.** The artist puts their Stellar address on their own website, or in their Bandcamp or SoundCloud bio. [`lib/artist-pages.ts`](lib/artist-pages.ts) finds those pages through MusicBrainz, [`lib/page-check.ts`](lib/page-check.ts) reads them, and the server signs what it saw.
-5. **Wait, then collect.** The contract checks the signature and starts a waiting period. After it, `finish_claim` creates the [vault contract](contracts/vault/src/lib.rs) at the song's address and pays the artist.
+4. **Claim.** The artist puts their Stellar address on their own website, or in their Bandcamp or SoundCloud bio. [`lib/artist-pages.ts`](lib/artist-pages.ts) finds those pages through MusicBrainz, for the main credited artist only, [`lib/page-check.ts`](lib/page-check.ts) reads them, and the server signs what it saw.
+5. **Wait, then collect.** The contract checks the signature and starts a waiting period. After it, `finish_claim` creates the [vault contract](contracts/vault/src/lib.rs) at the song's address and pays the artist. If the wrong person got there first, a newer check of the artist's page starts a new claim that takes the song over.
 
 ## What you can check
 
@@ -60,17 +60,19 @@ Everything here is on testnet. `npm run check:live` tests the rows marked with �
 
 | Claim | Code | Evidence |
 |---|---|---|
-| One signature pays a whole set ✓ | [`pay_set`](contracts/registry/src/lib.rs#L86) | [10 real songs, 20 USDC, 1.04 XLM fee](https://stellar.expert/explorer/testnet/tx/7b150a5310ac403428556e95a37514dbda39dd831d605401bb973b52e38eec3a) |
+| One signature pays a whole set ✓ | [`pay_set`](contracts/registry/src/lib.rs#L86) | [10 real songs, 20 USDC, 1.09 XLM fee](https://stellar.expert/explorer/testnet/tx/df1e10d3ff68a4cd8d425c1637ea63bfdbf2b3c3fa3ec84c9cab3cb5b6053867) |
 | Songs hold money before a contract exists there ✓ | [`song_address`](contracts/registry/src/lib.rs#L53) | [Glue by Bicep](https://runout.nerom.site/song/GBCFB1700229) |
 | A claim needs a signed page check for that exact wallet and song ✓ | [`claim`](contracts/registry/src/lib.rs#L164) | Changed and borrowed checks are refused |
 | A page without the address, or not listed for the artist, is refused ✓ | [`check-page`](app/api/check-page/route.ts) | Tested against Bicep's real Bandcamp page |
-| A DJ can take their payment back during the waiting period ✓ | [`take_back`](contracts/registry/src/lib.rs#L281) | [Transaction](https://stellar.expert/explorer/testnet/tx/656469433ce4c26edd4b92e4efc5a3bf7a58fc7659dc5eba35338fd24dafdfdf) |
-| A finished claim creates the contract and pays the artist ✓ (`--full`) | [`finish_claim`](contracts/registry/src/lib.rs#L241) | [Transaction](https://stellar.expert/explorer/testnet/tx/d47b420fd281fa5f1b385de48a8bcf3da9ce30053bfbef520e21be286e0a8f80) |
-| Later payments are the artist's to collect ✓ (`--full`) | [`withdraw`](contracts/registry/src/lib.rs#L265) | [Transaction](https://stellar.expert/explorer/testnet/tx/7c2d34c54385950120f27f5f48a5bf49ea084005701c8295d9f50f8e85fc918e) |
+| A DJ can take their payment back during the waiting period ✓ | [`take_back`](contracts/registry/src/lib.rs#L301) | [Transaction](https://stellar.expert/explorer/testnet/tx/60cb4b1cc16a80197c5860f72b752af944330b35708966ea2728e2523c5f4c9b) |
+| A newer page check replaces a wrong claim, and an old check cannot be reused ✓ | [`claim`](contracts/registry/src/lib.rs#L164) | [Test](contracts/registry/src/test.rs) `an_old_check_cannot_undo_a_newer_one` |
+| A finished claim creates the contract and pays the artist ✓ (`--full`) | [`finish_claim`](contracts/registry/src/lib.rs#L257) | [Transaction](https://stellar.expert/explorer/testnet/tx/d5a2e3eba48e4130073a71a011971382ea77829c7343188623365104cfbf74a0) |
+| Later payments are the artist's to collect ✓ (`--full`) | [`withdraw`](contracts/registry/src/lib.rs#L282) | [Transaction](https://stellar.expert/explorer/testnet/tx/21a5b9e82b5507fc0bb948daf0335bc3803072237b046639a96a32d033476c90) |
+| A wrong payout can be corrected: a new claim pauses collecting and can take the song over ✓ (`--full` tests the pause) | [`withdraw`](contracts/registry/src/lib.rs#L282) | [Test](contracts/registry/src/test.rs) `a_wrong_payout_can_be_corrected_by_a_newer_check` |
 
 | Contract | Address |
 |---|---|
-| Registry | [`CCRRWYZ22MWINEOSTUXMAOONQ3L3A6SDBJ5GAO5DSHBIBHYVTMP3FQJZ`](https://stellar.expert/explorer/testnet/contract/CCRRWYZ22MWINEOSTUXMAOONQ3L3A6SDBJ5GAO5DSHBIBHYVTMP3FQJZ) |
+| Registry | [`CBRTRP6O3MKJZYL5ZSMSUUIYXYKQJHZ4R75JKCXD3JOQ57QLPBBE2PPW`](https://stellar.expert/explorer/testnet/contract/CBRTRP6O3MKJZYL5ZSMSUUIYXYKQJHZ4R75JKCXD3JOQ57QLPBBE2PPW) |
 | USDC (Circle's testnet token) | [`CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`](https://stellar.expert/explorer/testnet/contract/CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA) |
 
 Built with Protocol 30, Soroban SDK 30, Stellar SDK 17 and the Varial wallet SDK 7.
@@ -78,9 +80,10 @@ Built with Protocol 30, Soroban SDK 30, Stellar SDK 17 and the Varial wallet SDK
 ## Who you have to trust
 
 - **Nobody can move the money by hand.** The contracts have no admin, no upgrade function and no pause.
-- **The page checker is trusted to read pages honestly.** Its key can only say "this page shows this address". It cannot move money, but a stolen key could open false claims. The waiting period exists for that: DJs can take their money back before a false claim pays out. A new check of the artist's page with a different address replaces the claim and restarts the wait.
-- **MusicBrainz is trusted to list the right pages.** Anyone can edit it, so a bad edit could point a claim at the wrong page. The waiting period is the only protection today.
+- **The page checker is trusted to read pages honestly.** Its key can only say "this page shows this address". It cannot move money, but a stolen key could open false claims. The waiting period exists for that: DJs can take their money back before a false claim pays out. A newer check of the artist's page with a different address replaces the claim and restarts the wait, even after a payout. Money already collected by a false claimant is gone.
+- **MusicBrainz is trusted to list the right pages.** Anyone can edit it, so a bad edit could point a claim at the wrong page. The waiting period and a newer check by the real artist are the only protections today.
 - **If nobody claims,** each DJ can take back their own payment 30 days after they last paid that song.
+- **Once an artist owns a song, payments to it are final.** The payment page says so.
 
 ## What is not real or not finished
 
@@ -89,8 +92,8 @@ Built with Protocol 30, Soroban SDK 30, Stellar SDK 17 and the Varial wallet SDK
 - **Demo songs are made up.** Their codes start with `ZZRUN`, and their artist's page always shows your address. They exist so anyone can try a claim.
 - **No real artist has claimed a song yet.** Bandcamp, SoundCloud and website checks are tested on real pages that do not have an address, and on sample pages that do.
 - **File import is tested on samples** written to match each program's format, not on exports from a working DJ's laptop.
-- **Many small artists have no pages in MusicBrainz.** In a check of six club tracks, four artists had a usable page. The others would have to add one.
-- **One artist per song.** There are no splits between collaborators or labels, and an ISRC does not prove who owns a recording. The same recording can also have more than one ISRC.
+- **Not every song can be claimed yet.** MusicBrainz has to list the song's exact ISRC and a page for its main artist. That was true for 7 of the 10 songs in our sample set on December 27. The other artists would have to add theirs. We do not search by name, because someone with the same name could be paid.
+- **One artist per song.** The main credited artist gets everything. There are no splits with guests, collaborators or labels, and an ISRC does not prove who owns a recording. The same recording can also have more than one ISRC.
 - **Warnings about claims are not sent.** A DJ has to visit the song page to see that a claim is open.
 - **Song details come from Deezer's public API,** which is for non-commercial use. A real launch needs a licensed catalogue. Only [`lib/deezer.ts`](lib/deezer.ts) would change.
 - **Varial wallet support is built but has not been tested with the extension.** Everything above was done with the test wallet.
