@@ -13,7 +13,7 @@ export default async function Sets() {
     <main className="page">
       <h1>Paid sets</h1>
       <p className="lead">Every payment is public. Sets made only of demo songs are not listed.</p>
-      {!sets.length && <p className="lead">Nobody has paid a set yet. <Link href="/">Pay the first one</Link></p>}
+      {!sets.length && <p className="lead">No recent sets to show. <Link href="/">Pay one</Link></p>}
       <ul className="sets">
         {sets.map((set) => (
           <li key={set.id}>
