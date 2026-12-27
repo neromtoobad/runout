@@ -75,50 +75,70 @@ export function songAddress(isrc: string): string {
 export type SongPayment = { isrc: string; amount: bigint };
 
 export async function paySet(signer: Signer, title: string, lines: SongPayment[]) {
-  const tx = await registry(signer).pay_set({ payer: signer.address, title, lines });
-  return submit(tx);
+  return submit(() => registry(signer).pay_set({ payer: signer.address, title, lines }));
 }
 
 export type SignedPageCheck = { proof: string; expires: number; signature: string };
 
 export async function claimSong(signer: Signer, isrc: string, check: SignedPageCheck) {
-  const tx = await registry(signer).claim({
-    payee: signer.address,
-    isrc,
-    proof: check.proof,
-    expires: BigInt(check.expires),
-    signature: Buffer.from(check.signature, "hex"),
-  });
-  return submit(tx);
+  return submit(() =>
+    registry(signer).claim({
+      payee: signer.address,
+      isrc,
+      proof: check.proof,
+      expires: BigInt(check.expires),
+      signature: Buffer.from(check.signature, "hex"),
+    }),
+  );
 }
 
 export async function finishClaim(signer: Signer, isrc: string) {
-  return submit(await registry(signer).finish_claim({ isrc }));
+  return submit(() => registry(signer).finish_claim({ isrc }));
 }
 
 export async function withdraw(signer: Signer, isrc: string) {
-  return submit(await registry(signer).withdraw({ isrc, token: deployment.token, to: signer.address }));
+  return submit(() => registry(signer).withdraw({ isrc, token: deployment.token, to: signer.address }));
 }
 
 export async function takeBack(signer: Signer, isrc: string) {
-  return submit(await registry(signer).take_back({ payer: signer.address, isrc }));
+  return submit(() => registry(signer).take_back({ payer: signer.address, isrc }));
 }
 
 type ResultLike<T> = { isOk(): boolean; unwrap(): T };
 type Submittable<T> = {
   result: ResultLike<T>;
   simulation?: object;
-  signAndSend: () => Promise<{ result: ResultLike<T>; sendTransactionResponse?: { hash: string } }>;
+  signAndSend: () => Promise<{
+    result: ResultLike<T>;
+    sendTransactionResponse?: { hash: string };
+    getTransactionResponse?: { status: string };
+  }>;
 };
 
-/** Signs, sends and waits. Contract errors are raised before anything is signed. */
-async function submit<T>(tx: Submittable<T>): Promise<{ value: T; hash: string }> {
-  if (!tx.result.isOk()) {
-    const failure = tx.simulation && "error" in tx.simulation ? String(tx.simulation.error) : "";
-    throw new Error(explain(failure));
+const TRIES = 5;
+
+/**
+ * Signs, sends and waits. Contract errors are raised before anything is signed.
+ *
+ * Every paid set takes the next number from one counter, so when two people pay
+ * in the same few seconds the network turns one of them down. Nothing has moved
+ * then, so we build the call again and resend it. We only do that after a clear
+ * "failed": if the answer never came, sending again could pay twice.
+ */
+export async function submit<T>(build: () => Promise<Submittable<T>>, pauseMs = 1500): Promise<{ value: T; hash: string }> {
+  for (let attempt = 1; attempt <= TRIES; attempt++) {
+    const tx = await build();
+    if (!tx.result.isOk()) {
+      const failure = tx.simulation && "error" in tx.simulation ? String(tx.simulation.error) : "";
+      throw new Error(explain(failure));
+    }
+    const sent = await tx.signAndSend();
+    if (sent.getTransactionResponse?.status !== "FAILED") {
+      return { value: sent.result.unwrap(), hash: sent.sendTransactionResponse?.hash ?? "" };
+    }
+    await new Promise((resolve) => setTimeout(resolve, Math.random() * pauseMs * attempt));
   }
-  const sent = await tx.signAndSend();
-  return { value: sent.result.unwrap(), hash: sent.sendTransactionResponse?.hash ?? "" };
+  throw new Error("Stellar is busy and turned this down. No money moved. Try again.");
 }
 
 const MESSAGES: Record<string, string> = {

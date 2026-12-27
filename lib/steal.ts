@@ -20,6 +20,7 @@ import {
   PASSPHRASE,
   RPC_URL,
   type SignedPageCheck,
+  claimSong,
   deployment,
   ensureUsdc,
   explain,
@@ -81,9 +82,9 @@ export async function swapSong({ artist, thief, song, otherSong }: Scene, ask: A
 
 /** 4. Fool the page check, open a claim, and try to be paid before the wait ends. The DJ then takes the money back. */
 export async function skipWait({ dj, thief, otherSong }: Scene, ask: AskCheck): Promise<Outcome> {
-  const claim = await buildClaim(thief, otherSong, await ask(otherSong, thief.publicKey()));
-  const resources = resourcesOf(claim);
-  await claim.signAndSend();
+  const approval = await ask(otherSong, thief.publicKey());
+  const resources = await honestResources(thief, otherSong, approval);
+  await claimSong(keypairSigner(thief), otherSong, approval);
   const outcome = await refused(thief, "finish_claim", [nativeToScVal(otherSong)], resources, /waiting period/);
   const { hash: returned } = await takeBack(keypairSigner(dj), otherSong);
   return { ...outcome, returned };
@@ -91,29 +92,22 @@ export async function skipWait({ dj, thief, otherSong }: Scene, ask: AskCheck): 
 
 /** The same approval sent by the person it names. This one must work. */
 export async function honestClaim({ artist, song }: Scene, ask: AskCheck): Promise<Outcome> {
-  const claim = await buildClaim(artist, song, await ask(song, artist.publicKey()));
-  const sent = await claim.signAndSend();
-  sent.result.unwrap();
-  return { hash: sent.sendTransactionResponse?.hash ?? "" };
+  const { hash } = await claimSong(keypairSigner(artist), song, await ask(song, artist.publicKey()));
+  return { hash };
 }
 
-function buildClaim(who: Keypair, isrc: string, check: SignedPageCheck) {
-  return registry(keypairSigner(who)).claim({
+/** What an honest claim on this song would read and write, worked out without sending it. */
+async function honestResources(who: Keypair, isrc: string, check: SignedPageCheck) {
+  const { simulation } = await registry(keypairSigner(who)).claim({
     payee: who.publicKey(),
     isrc,
     proof: check.proof,
     expires: BigInt(check.expires),
     signature: Buffer.from(check.signature, "hex"),
   });
-}
-
-function resourcesOf({ simulation }: Awaited<ReturnType<typeof buildClaim>>) {
   if (!simulation || !rpc.Api.isSimulationSuccess(simulation)) throw new Error("Stellar's test network did not answer. Try again.");
   return { data: simulation.transactionData, fee: Number(simulation.minResourceFee) };
 }
-
-const honestResources = async (who: Keypair, isrc: string, check: SignedPageCheck) =>
-  resourcesOf(await buildClaim(who, isrc, check));
 
 /** Same order as `claim` in contracts/registry/src/lib.rs. */
 function claimArgs(payee: Keypair, isrc: string, check: SignedPageCheck): xdr.ScVal[] {
