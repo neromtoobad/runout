@@ -8,14 +8,17 @@ import { MAX_SONGS, type Signer, ensureUsdc, explorer, paySet, splitEvenly, toUn
 import type { Match, Track } from "@/lib/deezer.ts";
 import { money, plural } from "@/lib/format.ts";
 import { type Playlist, type SetLine, decodeSetFile, parsePlaylists } from "@/lib/parse-set.ts";
-import { Cover } from "./sleeve.tsx";
+import { Record } from "./record.tsx";
+import { Art, Cover } from "./sleeve.tsx";
 import { useWallet } from "./wallet.tsx";
 
 type Item = { key: number; line: SetLine; match: Match | null; track: Track | null; checked: boolean };
-type Paid = { id: number; hash: string; songs: number; total: number };
+type Paid = { id: number; hash: string; songs: Track[]; total: number };
 
 const BATCH = 5;
 const MAX_LINES = 120;
+/** Bicep, Glue: the first song of the sample set. */
+const HERO_SONG = "GBCFB1700229";
 
 export function SetBuilder() {
   const router = useRouter();
@@ -110,7 +113,7 @@ export function SetBuilder() {
       const shares = splitEvenly(toUnits(amount), songs.length);
       const lines = songs.map((item, index) => ({ isrc: item.track!.isrc, amount: shares[index] }));
       const { value, hash } = await paySet(from, title.trim() || "Untitled set", lines);
-      setPaid({ id: value, hash, songs: songs.length, total: amount });
+      setPaid({ id: value, hash, songs: songs.map((item) => item.track!), total: amount });
       setItems([]);
       router.refresh();
     } catch (error) {
@@ -123,62 +126,44 @@ export function SetBuilder() {
   if (paid) {
     return (
       <section className="hero paid">
-        <div>
-          <h1>{plural(paid.songs, "song")} paid.</h1>
-          <p>{money(paid.total)} USDC is now sitting at the songs' own addresses, ready for the artists.</p>
+        <div className="hero-text">
+          <h1>{plural(paid.songs.length, "song")} paid.</h1>
+          <p>{money(paid.total)} USDC is now waiting at the songs' own addresses, ready for the artists.</p>
+          <div className="actions">
+            <Link className="button dark" href={`/set/${paid.id}`}>See the set</Link>
+            <a className="button outline" href={explorer.tx(paid.hash)} target="_blank" rel="noreferrer">See the payment on Stellar</a>
+            <button className="text-button" onClick={() => setPaid(null)}>Pay another set</button>
+          </div>
         </div>
-        <div className="actions">
-          <Link className="button dark" href={`/set/${paid.id}`}>See the set</Link>
-          <a className="button outline" href={explorer.tx(paid.hash)} target="_blank" rel="noreferrer">See the payment on Stellar</a>
-          <button className="text-button" onClick={() => setPaid(null)}>Pay another set</button>
-        </div>
+        <ul className="paid-covers" aria-hidden="true">
+          {paid.songs.slice(0, 9).map((track, index) => (
+            <li key={index} style={{ animationDelay: `${index * 70}ms` }}><Art track={track} isrc={track.isrc} /></li>
+          ))}
+        </ul>
       </section>
     );
   }
 
   if (!items.length) {
+    const asking = pasting || playlists.length > 0;
     return (
-      <section className="hero">
-        <div>
+      <section
+        className={over ? "hero over" : "hero"}
+        onDragOver={(event) => { event.preventDefault(); setOver(true); }}
+        onDragLeave={() => setOver(false)}
+        onDrop={drop}
+      >
+        <div className="hero-text">
           <h1>Pay the producers behind your set.</h1>
           <p>Every song gets its share in USDC, even if the artist hasn't signed up.</p>
-        </div>
-        <div
-          className={over ? "drop over" : "drop"}
-          onDragOver={(event) => { event.preventDefault(); setOver(true); }}
-          onDragLeave={() => setOver(false)}
-          onDrop={drop}
-        >
-          {playlists.length ? (
-            <>
-              <h2>Which set did you play?</h2>
-              <ul className="choices">
-                {playlists.map((playlist, index) => (
-                  <li key={index}>
-                    <button onClick={() => start(playlist.lines, playlist.name || "My set")}>
-                      {playlist.name || "Unnamed"} <span>{plural(playlist.lines.length, "song")}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <p><button className="text-button" onClick={() => setPlaylists([])}>Choose another file</button></p>
-            </>
-          ) : pasting ? (
-            <form action={(form) => open(String(form.get("list")), "Pasted set")}>
-              <label htmlFor="list">One song per line, artist first</label>
-              <textarea id="list" name="list" rows={6} placeholder="Bicep - Glue" autoFocus />
-              <button className="button light">Find these songs</button>
-            </form>
-          ) : (
-            <>
-              <h2>Drop in your Rekordbox, Serato or Traktor history</h2>
-              <button className="button light" onClick={() => picker.current?.click()}>Choose a set file</button>
-              <p>
-                <button className="text-button" onClick={() => setPasting(true)}>Paste a list</button>
-                <button className="text-button" onClick={openSample}>Try a sample set</button>
-              </p>
-            </>
+          {!asking && (
+            <div className="actions">
+              <button className="button dark" onClick={() => picker.current?.click()}>Choose a set file</button>
+              <button className="button outline" onClick={openSample}>Try a sample set</button>
+              <button className="text-button" onClick={() => setPasting(true)}>Paste a list</button>
+            </div>
           )}
+          {problem && <p className="problem" role="alert">{problem}</p>}
           <input
             ref={picker}
             type="file"
@@ -186,8 +171,42 @@ export function SetBuilder() {
             accept=".txt,.csv,.m3u,.m3u8,.nml,.xml"
             onChange={(event) => openFile(event.target.files?.[0])}
           />
-          {problem && <p className="problem" role="alert">{problem}</p>}
         </div>
+        <div className="hero-record">
+          <Record isrc={HERO_SONG}>
+            <button onClick={() => picker.current?.click()}>
+              <strong>{over ? "Let go to open it" : "Your set goes here"}</strong>
+              <span>Rekordbox, Serato, Traktor or M3U</span>
+            </button>
+          </Record>
+        </div>
+        {asking && (
+          <div className="ask">
+            {pasting ? (
+              <form action={(form) => open(String(form.get("list")), "Pasted set")}>
+                <h2>Paste your list</h2>
+                <label htmlFor="list">One song per line, artist first</label>
+                <textarea id="list" name="list" rows={8} placeholder="Bicep - Glue" autoFocus />
+                <button className="button light">Find these songs</button>
+                <button type="button" className="text-button" onClick={() => setPasting(false)}>Cancel</button>
+              </form>
+            ) : (
+              <>
+                <h2>Which set did you play?</h2>
+                <ul className="choices">
+                  {playlists.map((playlist, index) => (
+                    <li key={index}>
+                      <button onClick={() => start(playlist.lines, playlist.name || "My set")}>
+                        {playlist.name || "Unnamed"} <span>{plural(playlist.lines.length, "song")}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <button className="text-button" onClick={() => setPlaylists([])}>Choose another file</button>
+              </>
+            )}
+          </div>
+        )}
       </section>
     );
   }
@@ -195,7 +214,7 @@ export function SetBuilder() {
   const unchecked = songs.filter((item) => !item.checked).length;
   const tooMany = songs.length - MAX_SONGS;
   const blocker = finding
-    ? "Finding your songs…"
+    ? `Finding your songs, ${items.length - items.filter((item) => !item.match).length} of ${items.length} checked`
     : !songs.length
       ? "None of these songs were found."
       : tooMany > 0
@@ -229,6 +248,9 @@ export function SetBuilder() {
       </div>
 
       <div className="pay-bar">
+        {finding && (
+          <progress aria-label="Songs checked" max={items.length} value={items.filter((item) => item.match).length} />
+        )}
         <label className="amount">
           <span>Total for the set</span>
           <span className="amount-field">
@@ -277,7 +299,7 @@ function SetSong({ item, each, onPick, onRemove }: SetSongProps) {
   }
   const choices = [match.track, ...match.others].filter((other): other is Track => Boolean(other));
   return (
-    <article className="sleeve">
+    <article className="sleeve arrive">
       <Cover track={track} isrc={track.isrc} />
       <span className={checked ? "tag" : "tag check"}>{checked ? `${money(each)} USDC` : "Check this"}</span>
       <h3>{track.title}</h3>

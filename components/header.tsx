@@ -1,14 +1,24 @@
+"use client";
+
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { WalletButton } from "./wallet.tsx";
 
+const PAGES = [
+  ["/find", "Find a song"],
+  ["/sets", "Paid sets"],
+  ["/artists", "For artists"],
+];
+
 export function Header() {
+  const path = usePathname();
   return (
     <header className="header">
-      <Link href="/" className="wordmark">Runout</Link>
+      <Link href="/" className="wordmark"><span className="mark" aria-hidden="true" />Runout</Link>
       <nav>
-        <Link href="/find">Find a song</Link>
-        <Link href="/sets">Paid sets</Link>
-        <Link href="/artists">For artists</Link>
+        {PAGES.map(([href, name]) => (
+          <Link key={href} href={href} aria-current={path === href ? "page" : undefined}>{name}</Link>
+        ))}
       </nav>
       <WalletButton />
     </header>

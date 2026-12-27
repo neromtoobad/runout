@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Cover } from "@/components/sleeve.tsx";
+import { Record } from "@/components/record.tsx";
+import { Art } from "@/components/sleeve.tsx";
 import { SongActions } from "@/components/song-actions.tsx";
 import { explorer } from "@/lib/chain.ts";
 import { isDemo } from "@/lib/demo.ts";
@@ -28,7 +29,10 @@ export default async function SongPage({ params }: Props) {
 
   return (
     <main className="song">
-      <Cover track={song.track} isrc={isrc} />
+      <div className="stage">
+        <Record isrc={isrc} />
+        <div className="stage-cover"><Art track={song.track} isrc={isrc} /></div>
+      </div>
       <div>
         <h1>{song.track?.title ?? formatIsrc(isrc)}</h1>
         <p className="artist">{song.track?.artist ?? "Unknown artist"}</p>
