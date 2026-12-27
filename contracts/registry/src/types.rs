@@ -42,6 +42,8 @@ pub struct Song {
     pub sets: Vec<u32>,
     pub owner: Option<Address>,
     pub vault_open: bool,
+    /// Expiry of the newest page check used here. Older checks are refused.
+    pub last_check: u64,
 }
 
 #[contracttype]
@@ -85,6 +87,8 @@ pub enum Error {
     NotOwned = 9,
     NothingThere = 10,
     TooEarly = 11,
+    OldProof = 12,
+    Disputed = 13,
 }
 
 #[contractevent]
@@ -102,6 +106,13 @@ pub struct ClaimOpened {
     pub isrc: String,
     pub payee: Address,
     pub ready_at: u64,
+}
+
+#[contractevent]
+pub struct ClaimStopped {
+    #[topic]
+    pub isrc: String,
+    pub owner: Address,
 }
 
 #[contractevent]

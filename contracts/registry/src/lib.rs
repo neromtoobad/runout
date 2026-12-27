@@ -189,16 +189,32 @@ impl Registry {
         env.crypto()
             .ed25519_verify(&config.verifier, &message, &signature);
 
-        if load_song(&env, &isrc).owner.is_some() {
-            return Err(Error::AlreadyOwned);
+        let mut song = load_song(&env, &isrc);
+        let open = Self::open_claim(env.clone(), isrc.clone());
+        let is_newest = expires > song.last_check;
+        if is_newest {
+            song.last_check = expires;
+            save(&env, &Key::Song(isrc.clone()), &song);
         }
         // Repeating the same claim must not restart its clock.
-        if let Some(open) = Self::open_claim(env.clone(), isrc.clone()) {
-            if open.payee == payee {
-                return Ok(open.ready_at);
-            }
+        if let Some(open) = open.as_ref().filter(|open| open.payee == payee) {
+            return Ok(open.ready_at);
         }
-        // The page now shows a different address: newest proof wins, clock restarts.
+        // Otherwise an address removed from the page could come back with an old check.
+        if !is_newest {
+            return Err(Error::OldProof);
+        }
+        // The page still shows the owner, so whoever is claiming the song is wrong.
+        if song.owner == Some(payee.clone()) {
+            if open.is_none() {
+                return Err(Error::AlreadyOwned);
+            }
+            env.storage().persistent().remove(&Key::Claim(isrc.clone()));
+            ClaimStopped { isrc, owner: payee }.publish(&env);
+            return Ok(now);
+        }
+        // The page shows a new address: newest check wins and the clock restarts.
+        // This also applies to an owned song, so a wrong payout can be corrected.
         let ready_at = now + config.wait_secs;
         let claim = Claim {
             payee: payee.clone(),
@@ -261,10 +277,14 @@ impl Registry {
         Ok(amount)
     }
 
-    /// The song's owner collects anything paid since, in any token.
+    /// The song's owner collects anything paid since, in any token. Collecting
+    /// stops while someone else has an open claim, until that claim is settled.
     pub fn withdraw(env: Env, isrc: String, token: Address, to: Address) -> Result<i128, Error> {
         let mut song = load_song(&env, &isrc);
         song.owner.clone().ok_or(Error::NotOwned)?.require_auth();
+        if Self::open_claim(env.clone(), isrc.clone()).is_some() {
+            return Err(Error::Disputed);
+        }
         let vault = open_vault(&env, &isrc, &mut song)?;
         let amount = send_all(&env, &vault, &token, &to);
         if amount == 0 {
@@ -346,6 +366,7 @@ fn load_song(env: &Env, isrc: &String) -> Song {
             sets: Vec::new(env),
             owner: None,
             vault_open: false,
+            last_check: 0,
         })
 }
 

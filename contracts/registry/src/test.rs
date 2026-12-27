@@ -241,8 +241,9 @@ fn repeating_a_claim_keeps_its_clock_but_a_new_address_restarts_it() {
     assert_eq!(w.claim(&w.artist, SONG), START + WAIT);
     w.wait(100);
     assert_eq!(w.claim(&w.artist, SONG), START + WAIT);
+    w.wait(1);
     let new_address = Address::generate(&w.env);
-    assert_eq!(w.claim(&new_address, SONG), START + 100 + WAIT);
+    assert_eq!(w.claim(&new_address, SONG), START + 101 + WAIT);
     assert_eq!(
         w.registry.open_claim(&w.s(SONG)).unwrap().payee,
         new_address
@@ -250,17 +251,73 @@ fn repeating_a_claim_keeps_its_clock_but_a_new_address_restarts_it() {
 }
 
 #[test]
-fn an_owned_song_cannot_be_claimed_again() {
+fn an_old_check_cannot_undo_a_newer_one() {
+    let w = world();
+    let thief = Address::generate(&w.env);
+    let expires = START + 300;
+    let old = w.sign(&w.verifier, &thief, SONG, expires);
+    let replay = || {
+        w.registry
+            .try_claim(&thief, &w.s(SONG), &w.s(PAGE), &expires, &old)
+    };
+    assert!(replay().is_ok());
+    w.wait(1);
+    w.claim(&w.artist, SONG);
+    assert_eq!(replay(), Err(Ok(Error::OldProof)));
+    assert_eq!(w.registry.open_claim(&w.s(SONG)).unwrap().payee, w.artist);
+}
+
+#[test]
+fn a_wrong_payout_can_be_corrected_by_a_newer_check() {
+    let w = world();
+    let thief = Address::generate(&w.env);
+    w.claim(&thief, SONG);
+    w.wait(WAIT);
+    w.registry.finish_claim(&w.s(SONG));
+    w.pay(&w.dj, &[(SONG, 50)]);
+
+    // The real artist claims, and the thief can no longer collect.
+    w.claim(&w.artist, SONG);
+    assert_eq!(
+        w.registry.try_withdraw(&w.s(SONG), &w.token, &thief),
+        Err(Ok(Error::Disputed))
+    );
+    assert_eq!(
+        w.registry.try_finish_claim(&w.s(SONG)),
+        Err(Ok(Error::StillWaiting))
+    );
+    w.wait(WAIT);
+    assert_eq!(w.registry.finish_claim(&w.s(SONG)), 50);
+    assert_eq!(w.balance(&w.artist), 50);
+    assert_eq!(w.registry.song(&w.s(SONG)).owner, Some(w.artist.clone()));
+}
+
+#[test]
+fn an_owner_whose_page_still_shows_them_stops_a_wrong_claim() {
     let w = world();
     w.claim(&w.artist, SONG);
     w.wait(WAIT);
-    assert_eq!(w.registry.finish_claim(&w.s(SONG)), 0);
+    w.registry.finish_claim(&w.s(SONG));
+    w.pay(&w.dj, &[(SONG, 50)]);
+
+    w.claim(&Address::generate(&w.env), SONG);
+    w.wait(1);
+    w.claim(&w.artist, SONG);
+    assert_eq!(w.registry.open_claim(&w.s(SONG)), None);
+    assert_eq!(w.registry.withdraw(&w.s(SONG), &w.token, &w.artist), 50);
+}
+
+#[test]
+fn an_owner_has_nothing_to_claim_twice() {
+    let w = world();
+    w.claim(&w.artist, SONG);
+    w.wait(WAIT);
+    w.registry.finish_claim(&w.s(SONG));
     let expires = START + WAIT + 300;
-    let thief = Address::generate(&w.env);
-    let signature = w.sign(&w.verifier, &thief, SONG, expires);
+    let signature = w.sign(&w.verifier, &w.artist, SONG, expires);
     assert_eq!(
         w.registry
-            .try_claim(&thief, &w.s(SONG), &w.s(PAGE), &expires, &signature),
+            .try_claim(&w.artist, &w.s(SONG), &w.s(PAGE), &expires, &signature),
         Err(Ok(Error::AlreadyOwned))
     );
 }
